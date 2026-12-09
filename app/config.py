@@ -1,0 +1,52 @@
+from functools import lru_cache
+from pydantic import Field, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Application configuration loaded from environment variables."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    api_key: str = Field(default="", alias="API_KEY")
+    ig_session_b64: str = Field(default="", alias="IG_SESSION_B64")
+    ig_username: str = Field(default="", alias="IG_USERNAME")
+    max_batch: int = Field(default=10, ge=1, le=100, alias="MAX_BATCH")
+    min_delay: float = Field(default=2.0, ge=0.0, alias="MIN_DELAY")
+    max_delay: float = Field(default=6.0, ge=0.0, alias="MAX_DELAY")
+    ig_proxy: str | None = Field(default=None, alias="IG_PROXY")
+    upstash_redis_rest_url: str | None = Field(
+        default=None, alias="UPSTASH_REDIS_REST_URL"
+    )
+    upstash_redis_rest_token: str | None = Field(
+        default=None, alias="UPSTASH_REDIS_REST_TOKEN"
+    )
+    upstash_session_key: str = Field(
+        default="ig_unarchive:session_b64", alias="UPSTASH_SESSION_KEY"
+    )
+
+    @model_validator(mode="after")
+    def validate_delays(self) -> "Settings":
+        if self.max_delay < self.min_delay:
+            raise ValueError("MAX_DELAY must be greater than or equal to MIN_DELAY")
+        return self
+
+    @property
+    def has_upstash(self) -> bool:
+        return bool(
+            self.upstash_redis_rest_url
+            and self.upstash_redis_rest_url.strip()
+            and self.upstash_redis_rest_token
+            and self.upstash_redis_rest_token.strip()
+        )
+
+
+@lru_cache
+def get_settings() -> Settings:
+    """Return cached settings instance."""
+    return Settings()
+

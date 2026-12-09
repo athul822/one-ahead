@@ -1,0 +1,20 @@
+# Secrets & local session artifacts
+.env
+.env.*
+!.env.example
+session.json
+*.session.json
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Vercel
+.vercel/
+

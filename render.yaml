@@ -1,0 +1,27 @@
+services:
+  - type: web
+    name: ig-unarchive-service
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    envVars:
+      - key: API_KEY
+        sync: false
+      - key: IG_SESSION_B64
+        sync: false
+      - key: IG_USERNAME
+        sync: false
+      - key: MAX_BATCH
+        value: "10"
+      - key: MIN_DELAY
+        value: "2"
+      - key: MAX_DELAY
+        value: "6"
+      - key: IG_PROXY
+        sync: false
+      - key: UPSTASH_REDIS_REST_URL
+        sync: false
+      - key: UPSTASH_REDIS_REST_TOKEN
+        sync: false
+
