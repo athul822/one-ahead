@@ -6,10 +6,10 @@ from app.notify import send_login_notification
 
 
 def test_notify_skips_when_unset_or_invalid():
-    s = Settings(API_KEY="1234", NOTIFY_WEBHOOK_URL="")
+    s = Settings(_env_file=None, API_KEY="1234", NOTIFY_WEBHOOK_URL="")
     assert send_login_notification(s, "login_success", "1.2.3.4", "Chrome") is False
 
-    bad = Settings(API_KEY="1234", NOTIFY_WEBHOOK_URL="ftp://invalid")
+    bad = Settings(_env_file=None, API_KEY="1234", NOTIFY_WEBHOOK_URL="ftp://invalid")
     assert send_login_notification(bad, "login_success", "1.2.3.4", "Chrome") is False
 
 

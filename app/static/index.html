@@ -293,6 +293,61 @@
     }
     .post-link:hover { text-decoration: underline; }
 
+    .folder-badge {
+      display: inline-block;
+      align-self: flex-start;
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(99, 102, 241, 0.16);
+      border: 1px solid rgba(99, 102, 241, 0.4);
+      color: #c7d2fe;
+    }
+    .folders-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+      padding: 10px 14px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+    }
+    .folder-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+    .folder-chip {
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 0.84rem;
+      font-weight: 600;
+    }
+    .folder-chip.active {
+      background: rgba(99, 102, 241, 0.25);
+      border-color: var(--accent);
+      color: var(--text);
+    }
+    .select-field {
+      padding: 9px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font: inherit;
+      font-size: 0.88rem;
+      max-width: 210px;
+    }
+
     .pagination {
       display: flex;
       flex-wrap: wrap;
@@ -307,7 +362,7 @@
       left: 50%;
       bottom: 18px;
       transform: translateX(-50%);
-      width: min(94vw, 760px);
+      width: min(95vw, 900px);
       background: rgba(19, 23, 34, 0.95);
       backdrop-filter: blur(12px);
       border: 1px solid var(--border);
@@ -397,6 +452,16 @@
       </div>
     </div>
 
+    <!-- Folder Management Bar -->
+    <div class="folders-row">
+      <div id="folder-chips" class="folder-chips"></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+        <button id="btn-new-folder" class="btn" type="button">+ New Folder</button>
+        <button id="btn-rename-folder" class="btn hidden" type="button">Rename</button>
+        <button id="btn-delete-folder" class="btn btn-danger hidden" type="button">Delete</button>
+      </div>
+    </div>
+
     <div id="posts-grid" class="grid"></div>
     <div id="empty-state" class="empty hidden">No posts loaded for this filter.</div>
 
@@ -409,10 +474,26 @@
   <!-- Sticky Selection Action Bar -->
   <div id="action-bar" class="action-bar hidden">
     <span id="selection-summary" style="font-weight:600;">0 selected</span>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;">
-      <button id="btn-unarchive-selected" class="btn btn-green" type="button">Unarchive Selected</button>
-      <button id="btn-archive-selected" class="btn btn-amber" type="button">Archive Selected</button>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+      <select id="move-folder-select" class="select-field" aria-label="Target folder"></select>
+      <button id="btn-move-folder" class="btn btn-primary" type="button">Move</button>
+      <button id="btn-unarchive-selected" class="btn btn-green" type="button">Unarchive</button>
+      <button id="btn-archive-selected" class="btn btn-amber" type="button">Archive</button>
     </div>
+  </div>
+
+  <!-- Create / Rename Folder Modal -->
+  <div id="folder-modal" class="modal-backdrop hidden">
+    <form id="folder-form" class="card" style="max-width:420px;">
+      <h1 id="folder-modal-title">New Folder</h1>
+      <p>Organize your active and archived posts into named folders.</p>
+      <input id="folder-name-input" class="field" type="text" maxlength="60" placeholder="e.g. Travel 2025" required />
+      <div id="folder-error" class="banner banner-error hidden" style="margin-top:12px;margin-bottom:0;"></div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px;">
+        <button id="btn-cancel-folder" class="btn" type="button">Cancel</button>
+        <button id="btn-save-folder" class="btn btn-primary" type="submit">Save</button>
+      </div>
+    </form>
   </div>
 
   <!-- Session Update Modal -->
@@ -438,6 +519,12 @@
       const state = {
         apiKey: localStorage.getItem(STORAGE_KEY) || "",
         filter: "all",
+        folderFilter: "all", // "all" | "unfiled" | <folder_id>
+        editingFolderId: null,
+        folders: [], // [{id, name, created_at}]
+        assignments: {}, // pk -> folder_id
+        postsMeta: {}, // pk -> MediaItem
+        foldersPersistent: true,
         posts: new Map(), // pk -> MediaItem
         selected: new Set(), // pk
         activeCursor: "",
@@ -537,13 +624,105 @@
       }
 
       function filteredPosts() {
-        const list = Array.from(state.posts.values()).filter((p) => {
-          if (state.filter === "active") return !p.archived;
-          if (state.filter === "archived") return p.archived;
+        const merged = new Map();
+        // Include cached metadata for foldered posts so folder views show all items.
+        if (state.folderFilter !== "all" && state.folderFilter !== "unfiled") {
+          for (const [pk, fid] of Object.entries(state.assignments)) {
+            if (fid === state.folderFilter && state.postsMeta[pk]) {
+              merged.set(pk, state.postsMeta[pk]);
+            }
+          }
+        }
+        for (const [pk, item] of state.posts.entries()) {
+          merged.set(pk, item);
+        }
+
+        const list = Array.from(merged.values()).filter((p) => {
+          if (state.filter === "active" && p.archived) return false;
+          if (state.filter === "archived" && !p.archived) return false;
+
+          const assigned = state.assignments[p.pk] || null;
+          if (state.folderFilter === "unfiled") return !assigned;
+          if (state.folderFilter !== "all") return assigned === state.folderFilter;
           return true;
         });
         list.sort((a, b) => (b.taken_at || "").localeCompare(a.taken_at || ""));
         return list;
+      }
+
+      function folderNameById(fid) {
+        const f = state.folders.find((x) => x.id === fid);
+        return f ? f.name : "";
+      }
+
+      function renderFolderControls() {
+        const chips = $("folder-chips");
+        chips.textContent = "";
+
+        const counts = {};
+        for (const fid of Object.values(state.assignments)) {
+          counts[fid] = (counts[fid] || 0) + 1;
+        }
+
+        const addChip = (id, label) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "folder-chip" + (state.folderFilter === id ? " active" : "");
+          btn.textContent = label;
+          btn.onclick = () => {
+            state.folderFilter = id;
+            renderFolderControls();
+            renderGrid();
+          };
+          chips.appendChild(btn);
+        };
+
+        addChip("all", "All Folders");
+        addChip("unfiled", "Unfiled");
+        for (const f of state.folders) {
+          addChip(f.id, `${f.name} (${counts[f.id] || 0})`);
+        }
+
+        const isCustomFolder =
+          state.folderFilter !== "all" &&
+          state.folderFilter !== "unfiled" &&
+          state.folders.some((f) => f.id === state.folderFilter);
+        $("btn-rename-folder").classList.toggle("hidden", !isCustomFolder);
+        $("btn-delete-folder").classList.toggle("hidden", !isCustomFolder);
+
+        const sel = $("move-folder-select");
+        const prevVal = sel.value;
+        sel.textContent = "";
+        const unfileOpt = document.createElement("option");
+        unfileOpt.value = "";
+        unfileOpt.textContent = "Remove from folder";
+        sel.appendChild(unfileOpt);
+        for (const f of state.folders) {
+          const opt = document.createElement("option");
+          opt.value = f.id;
+          opt.textContent = `Move to: ${f.name}`;
+          sel.appendChild(opt);
+        }
+        if (prevVal && state.folders.some((f) => f.id === prevVal)) {
+          sel.value = prevVal;
+        } else if (state.folders.length > 0) {
+          sel.value = state.folders[0].id;
+        }
+      }
+
+      function applyFoldersState(data) {
+        state.folders = data.folders || [];
+        state.assignments = data.assignments || {};
+        state.postsMeta = data.posts_meta || {};
+        state.foldersPersistent = Boolean(data.persistent);
+        if (
+          state.folderFilter !== "all" &&
+          state.folderFilter !== "unfiled" &&
+          !state.folders.some((f) => f.id === state.folderFilter)
+        ) {
+          state.folderFilter = "all";
+        }
+        renderFolderControls();
       }
 
       const thumbQueue = [];
@@ -662,6 +841,14 @@
           caption.textContent = item.caption || item.code || item.pk;
 
           meta.append(row, caption);
+          const fid = state.assignments[item.pk];
+          const fname = fid ? folderNameById(fid) : "";
+          if (fname) {
+            const fbadge = document.createElement("span");
+            fbadge.className = "folder-badge";
+            fbadge.textContent = `📁 ${fname}`;
+            meta.appendChild(fbadge);
+          }
           card.append(thumbWrap, meta);
           postsGrid.appendChild(card);
         }
@@ -696,16 +883,22 @@
         return true;
       }
 
+      async function loadFolders() {
+        const data = await apiFetch("/folders");
+        applyFoldersState(data);
+      }
+
       async function loadInitialPosts() {
         if (state.busy) return;
         state.busy = true;
         hideBanner();
-        showBanner("Loading your active and archived posts...", false);
+        showBanner("Loading your posts and folders...", false);
         try {
           state.posts.clear();
           state.selected.clear();
           state.activeCursor = "";
           state.archivedCursor = "";
+          await loadFolders();
           const okActive = await fetchPage("active", "");
           if (okActive) {
             await fetchPage("archived", "");
@@ -753,6 +946,9 @@
                 const existing = state.posts.get(r.id);
                 if (existing) {
                   existing.archived = endpoint === "/archive";
+                }
+                if (state.postsMeta[r.id]) {
+                  state.postsMeta[r.id].archived = endpoint === "/archive";
                 }
                 state.selected.delete(r.id);
               } else if (r.status === "skipped") {
@@ -836,6 +1032,107 @@
         runBatchAction("/unarchive", Array.from(state.selected), "Unarchive");
       $("btn-archive-selected").onclick = () =>
         runBatchAction("/archive", Array.from(state.selected), "Archive");
+
+      $("btn-new-folder").onclick = () => {
+        state.editingFolderId = null;
+        $("folder-modal-title").textContent = "New Folder";
+        $("folder-name-input").value = "";
+        $("folder-error").classList.add("hidden");
+        $("folder-modal").classList.remove("hidden");
+        $("folder-name-input").focus();
+      };
+      $("btn-rename-folder").onclick = () => {
+        const current = state.folders.find((f) => f.id === state.folderFilter);
+        if (!current) return;
+        state.editingFolderId = current.id;
+        $("folder-modal-title").textContent = "Rename Folder";
+        $("folder-name-input").value = current.name;
+        $("folder-error").classList.add("hidden");
+        $("folder-modal").classList.remove("hidden");
+        $("folder-name-input").focus();
+      };
+      $("btn-cancel-folder").onclick = () => $("folder-modal").classList.add("hidden");
+      $("folder-form").onsubmit = async (e) => {
+        e.preventDefault();
+        const name = $("folder-name-input").value.trim();
+        if (!name) return;
+        $("folder-error").classList.add("hidden");
+        $("btn-save-folder").disabled = true;
+        try {
+          const isRename = Boolean(state.editingFolderId);
+          const url = isRename
+            ? `/folders/${encodeURIComponent(state.editingFolderId)}`
+            : "/folders";
+          const data = await apiFetch(url, {
+            method: isRename ? "PATCH" : "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ name }),
+          });
+          applyFoldersState(data);
+          if (!isRename && data.folders && data.folders.length) {
+            const created = data.folders[data.folders.length - 1];
+            $("move-folder-select").value = created.id;
+          }
+          $("folder-modal").classList.add("hidden");
+          renderGrid();
+          if (!data.persistent) {
+            showBanner("Folder saved in memory (configure Upstash Redis in Vercel to persist folders across restarts).", false);
+          }
+        } catch (err) {
+          $("folder-error").textContent = err.message;
+          $("folder-error").classList.remove("hidden");
+        } finally {
+          $("btn-save-folder").disabled = false;
+        }
+      };
+
+      $("btn-delete-folder").onclick = async () => {
+        const current = state.folders.find((f) => f.id === state.folderFilter);
+        if (!current || !confirm(`Delete folder "${current.name}"? Posts will remain on Instagram.`)) return;
+        try {
+          const data = await apiFetch(`/folders/${encodeURIComponent(current.id)}`, {
+            method: "DELETE",
+          });
+          applyFoldersState(data);
+          renderGrid();
+        } catch (err) {
+          showBanner(err.message, true);
+        }
+      };
+
+      $("btn-move-folder").onclick = async () => {
+        const ids = Array.from(state.selected);
+        if (!ids.length) return;
+        const targetId = $("move-folder-select").value || null;
+        if (targetId === null && state.folders.length === 0) {
+          showBanner("Create a folder first using '+ New Folder'.", true);
+          return;
+        }
+        const meta = ids
+          .map((pk) => state.posts.get(pk) || state.postsMeta[pk])
+          .filter(Boolean);
+        $("btn-move-folder").disabled = true;
+        try {
+          const data = await apiFetch("/folders/move", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              folder_id: targetId,
+              post_ids: ids,
+              posts_meta: meta,
+            }),
+          });
+          applyFoldersState(data);
+          state.selected.clear();
+          renderGrid();
+          const label = targetId ? `Moved ${ids.length} post(s) to "${folderNameById(targetId)}".` : `Removed ${ids.length} post(s) from folder.`;
+          showBanner(label, false);
+        } catch (err) {
+          showBanner(err.message, true);
+        } finally {
+          $("btn-move-folder").disabled = false;
+        }
+      };
 
       $("btn-more-active").onclick = async () => {
         if (state.busy || !state.activeCursor) return;

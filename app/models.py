@@ -96,3 +96,56 @@ class VerifyResponse(BaseModel):
 
     ok: bool = True
     notified: bool = False
+
+
+class Folder(BaseModel):
+    """User-defined folder for organizing Instagram posts."""
+
+    id: str
+    name: str
+    created_at: str
+
+
+class FolderCreateRequest(BaseModel):
+    """Request body for POST /folders."""
+
+    name: str = Field(..., min_length=1, max_length=60)
+
+    @field_validator("name")
+    @classmethod
+    def strip_name(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Folder name cannot be empty")
+        return cleaned
+
+
+class FolderMoveRequest(BaseModel):
+    """Request body for POST /folders/move."""
+
+    folder_id: str | None = None
+    post_ids: list[str] = Field(..., min_length=1, max_length=200)
+    posts_meta: list[MediaItem] = Field(default_factory=list)
+
+    @field_validator("post_ids")
+    @classmethod
+    def validate_pks(cls, value: list[str]) -> list[str]:
+        cleaned: list[str] = []
+        seen: set[str] = set()
+        for item in value:
+            s = item.strip()
+            if s and s not in seen:
+                seen.add(s)
+                cleaned.append(s)
+        if not cleaned:
+            raise ValueError("post_ids must contain at least 1 non-empty ID")
+        return cleaned
+
+
+class FoldersState(BaseModel):
+    """Persisted folder definitions, post->folder assignments, and cached metadata."""
+
+    folders: list[Folder] = Field(default_factory=list)
+    assignments: dict[str, str] = Field(default_factory=dict)
+    posts_meta: dict[str, MediaItem] = Field(default_factory=dict)
+    persistent: bool = False

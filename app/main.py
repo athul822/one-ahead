@@ -7,6 +7,16 @@ from fastapi.responses import HTMLResponse
 
 from app.auth import extract_client_info, verify_api_key
 from app.config import Settings, get_settings
+from app.folders import (
+    DuplicateFolderError,
+    FolderNotFoundError,
+    create_folder,
+    delete_folder,
+    get_folders_state,
+    move_posts_to_folder,
+    rename_folder,
+    sync_folder_archive_status,
+)
 from app.notify import send_login_notification
 from app.instagram import (
     BatchInProgressError,
@@ -20,6 +30,9 @@ from app.instagram import (
     update_session_b64,
 )
 from app.models import (
+    FolderCreateRequest,
+    FolderMoveRequest,
+    FoldersState,
     HealthResponse,
     PostTab,
     PostsResponse,
@@ -48,6 +61,7 @@ def _execute_batch(
     payload: UnarchiveRequest,
     settings: Settings,
     runner,
+    archived_target: bool,
 ) -> UnarchiveResponse:
     if len(payload.post_ids) > settings.max_batch:
         raise HTTPException(
@@ -55,12 +69,17 @@ def _execute_batch(
             detail=f"post_ids may contain at most {settings.max_batch} items",
         )
     try:
-        return runner(payload.post_ids, settings)
+        res = runner(payload.post_ids, settings)
     except BatchInProgressError as exc:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=str(exc),
         ) from exc
+
+    done_ids = [r.id for r in res.results if r.status == "done"]
+    if done_ids:
+        sync_folder_archive_status(done_ids, archived=archived_target, settings=settings)
+    return res
 
 
 @app.get("/", response_class=HTMLResponse, include_in_schema=False)
@@ -128,7 +147,7 @@ def unarchive(
     settings: Settings = Depends(get_settings),
 ) -> UnarchiveResponse:
     """Sequentially unarchive the requested post IDs on the configured account."""
-    return _execute_batch(payload, settings, unarchive_batch)
+    return _execute_batch(payload, settings, unarchive_batch, archived_target=False)
 
 
 @app.post(
@@ -141,7 +160,119 @@ def archive(
     settings: Settings = Depends(get_settings),
 ) -> UnarchiveResponse:
     """Sequentially archive the requested post IDs on the configured account."""
-    return _execute_batch(payload, settings, archive_batch)
+    return _execute_batch(payload, settings, archive_batch, archived_target=True)
+
+
+@app.get(
+    "/folders",
+    response_model=FoldersState,
+    dependencies=[Depends(verify_api_key)],
+)
+def list_folders(settings: Settings = Depends(get_settings)) -> FoldersState:
+    """Return user-defined folders and post assignments."""
+    try:
+        return get_folders_state(settings)
+    except httpx.HTTPError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Failed to load folders from Upstash Redis: {type(exc).__name__}",
+        ) from exc
+
+
+@app.post(
+    "/folders",
+    response_model=FoldersState,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(verify_api_key)],
+)
+def create_folder_route(
+    payload: FolderCreateRequest,
+    settings: Settings = Depends(get_settings),
+) -> FoldersState:
+    """Create a new named folder."""
+    try:
+        return create_folder(payload.name, settings)
+    except DuplicateFolderError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(exc),
+        ) from exc
+    except httpx.HTTPError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Failed to save folder in Upstash Redis: {type(exc).__name__}",
+        ) from exc
+
+
+@app.patch(
+    "/folders/{folder_id}",
+    response_model=FoldersState,
+    dependencies=[Depends(verify_api_key)],
+)
+def rename_folder_route(
+    folder_id: str,
+    payload: FolderCreateRequest,
+    settings: Settings = Depends(get_settings),
+) -> FoldersState:
+    """Rename an existing folder."""
+    try:
+        return rename_folder(folder_id, payload.name, settings)
+    except FolderNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except DuplicateFolderError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    except httpx.HTTPError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Failed to update folder in Upstash Redis: {type(exc).__name__}",
+        ) from exc
+
+
+@app.delete(
+    "/folders/{folder_id}",
+    response_model=FoldersState,
+    dependencies=[Depends(verify_api_key)],
+)
+def delete_folder_route(
+    folder_id: str,
+    settings: Settings = Depends(get_settings),
+) -> FoldersState:
+    """Delete a folder without modifying Instagram posts."""
+    try:
+        return delete_folder(folder_id, settings)
+    except FolderNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except httpx.HTTPError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Failed to delete folder in Upstash Redis: {type(exc).__name__}",
+        ) from exc
+
+
+@app.post(
+    "/folders/move",
+    response_model=FoldersState,
+    dependencies=[Depends(verify_api_key)],
+)
+def move_posts_route(
+    payload: FolderMoveRequest,
+    settings: Settings = Depends(get_settings),
+) -> FoldersState:
+    """Move selected posts into a folder (or remove from folders when folder_id is null)."""
+    try:
+        return move_posts_to_folder(
+            folder_id=payload.folder_id,
+            post_ids=payload.post_ids,
+            posts_meta=payload.posts_meta,
+            settings=settings,
+        )
+    except FolderNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except httpx.HTTPError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Failed to save folder move in Upstash Redis: {type(exc).__name__}",
+        ) from exc
 
 
 @app.post(

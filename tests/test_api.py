@@ -61,7 +61,7 @@ def test_auth_missing_and_wrong_key(test_settings: Settings):
 
 
 def test_auth_fails_closed_when_api_key_unset():
-    settings = Settings(API_KEY="", IG_SESSION_B64=make_b64_session())
+    settings = Settings(_env_file=None, API_KEY="", IG_SESSION_B64=make_b64_session())
     client = _client_with_settings(settings)
     try:
         resp = client.post(
@@ -306,5 +306,40 @@ def test_login_verify_notifies_and_bruteforce_locks_out(monkeypatch, test_settin
         assert r_ok.json() == {"ok": True, "notified": True}
 
         assert events == ["login_failed", "login_locked", "login_success"]
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_folder_routes_require_auth_and_manage_posts(test_settings: Settings):
+    client = _client_with_settings(test_settings)
+    headers = {"X-API-Key": test_settings.api_key}
+    try:
+        assert client.get("/folders").status_code == 401
+        assert client.post("/folders", json={"name": "Work"}).status_code == 401
+
+        r_create = client.post("/folders", headers=headers, json={"name": "Work"})
+        assert r_create.status_code == 201
+        fid = r_create.json()["folders"][0]["id"]
+
+        r_dup = client.post("/folders", headers=headers, json={"name": "work"})
+        assert r_dup.status_code == 409
+
+        r_rename = client.patch(
+            f"/folders/{fid}", headers=headers, json={"name": "Portfolio"}
+        )
+        assert r_rename.status_code == 200
+        assert r_rename.json()["folders"][0]["name"] == "Portfolio"
+
+        r_move = client.post(
+            "/folders/move",
+            headers=headers,
+            json={"folder_id": fid, "post_ids": ["555"], "posts_meta": []},
+        )
+        assert r_move.status_code == 200
+        assert r_move.json()["assignments"] == {"555": fid}
+
+        r_del = client.delete(f"/folders/{fid}", headers=headers)
+        assert r_del.status_code == 200
+        assert r_del.json()["folders"] == []
     finally:
         app.dependency_overrides.clear()
