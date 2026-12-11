@@ -5,6 +5,7 @@ from unittest.mock import MagicMock
 import pytest
 from instagrapi.utils import InstagramIdCodec
 
+from app.auth import reset_rate_limiter
 from app.config import Settings, get_settings
 
 
@@ -43,8 +44,10 @@ def make_mock_client(user_id: int | None = 1903424587) -> MagicMock:
 @pytest.fixture(autouse=True)
 def clear_settings_cache():
     get_settings.cache_clear()
+    reset_rate_limiter()
     yield
     get_settings.cache_clear()
+    reset_rate_limiter()
 
 
 @pytest.fixture

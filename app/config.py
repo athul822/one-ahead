@@ -28,6 +28,13 @@ class Settings(BaseSettings):
     upstash_session_key: str = Field(
         default="ig_unarchive:session_b64", alias="UPSTASH_SESSION_KEY"
     )
+    notify_webhook_url: str | None = Field(default=None, alias="NOTIFY_WEBHOOK_URL")
+    max_failed_attempts: int = Field(
+        default=5, ge=1, le=50, alias="MAX_FAILED_ATTEMPTS"
+    )
+    lockout_seconds: int = Field(
+        default=900, ge=30, le=86400, alias="LOCKOUT_SECONDS"
+    )
 
     @model_validator(mode="after")
     def validate_delays(self) -> "Settings":
@@ -49,4 +56,3 @@ class Settings(BaseSettings):
 def get_settings() -> Settings:
     """Return cached settings instance."""
     return Settings()
-

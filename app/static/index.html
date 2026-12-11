@@ -347,8 +347,8 @@
   <section id="auth-gate" class="gate">
     <form id="auth-form" class="card">
       <h1>IG Archive Manager</h1>
-      <p>Enter your <code>API_KEY</code> to list your posts and archive or unarchive items on your account.</p>
-      <input id="api-key-input" class="field" type="password" placeholder="X-API-Key" autocomplete="current-password" required />
+      <p>Enter your passcode or <code>API_KEY</code> to list your posts and archive or unarchive items on your account.</p>
+      <input id="api-key-input" class="field" type="password" placeholder="Passcode / API Key" autocomplete="current-password" required />
       <div id="auth-error" class="banner banner-error hidden" style="margin-top:12px;margin-bottom:0;"></div>
       <button id="auth-submit" class="btn btn-primary" type="submit" style="width:100%;margin-top:14px;">Unlock</button>
     </form>
@@ -432,6 +432,7 @@
   <script>
     (() => {
       const STORAGE_KEY = "ig_unarchive_api_key";
+      const SESSION_VERIFIED_KEY = "ig_unarchive_session_verified";
       const BATCH_LIMIT = 10;
 
       const state = {
@@ -483,20 +484,33 @@
           options.headers || {}
         );
         const resp = await fetch(path, Object.assign({}, options, { headers }));
-        if (resp.status === 401) {
-          lockApp("Invalid or expired API key.");
-          throw new Error("Unauthorized (401)");
-        }
         const data = await resp.json().catch(() => ({}));
+        if (resp.status === 401) {
+          lockApp(data.detail || "Invalid passcode or API key.");
+          throw new Error(data.detail || "Unauthorized (401)");
+        }
+        if (resp.status === 429) {
+          lockApp(data.detail || "Too many failed attempts. Try again later.");
+          throw new Error(data.detail || "Too many failed attempts (429)");
+        }
         if (!resp.ok) {
           throw new Error(data.detail || `Request failed (${resp.status})`);
         }
         return data;
       }
 
+      async function verifySessionLogin(forceNotify = false) {
+        if (!forceNotify && sessionStorage.getItem(SESSION_VERIFIED_KEY) === "1") {
+          return;
+        }
+        await apiFetch("/auth/verify", { method: "POST" });
+        sessionStorage.setItem(SESSION_VERIFIED_KEY, "1");
+      }
+
       function lockApp(errorMsg = "") {
         state.apiKey = "";
         localStorage.removeItem(STORAGE_KEY);
+        sessionStorage.removeItem(SESSION_VERIFIED_KEY);
         state.posts.clear();
         state.selected.clear();
         appShell.classList.add("hidden");
@@ -785,6 +799,7 @@
         $("auth-submit").disabled = true;
         try {
           state.apiKey = key;
+          await verifySessionLogin(true);
           localStorage.setItem(STORAGE_KEY, key);
           authGate.classList.add("hidden");
           appShell.classList.remove("hidden");
@@ -891,9 +906,13 @@
       };
 
       if (state.apiKey) {
-        authGate.classList.add("hidden");
-        appShell.classList.remove("hidden");
-        loadInitialPosts();
+        verifySessionLogin(false)
+          .then(() => {
+            authGate.classList.add("hidden");
+            appShell.classList.remove("hidden");
+            return loadInitialPosts();
+          })
+          .catch(() => {});
       }
     })();
   </script>

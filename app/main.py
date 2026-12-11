@@ -2,11 +2,12 @@ import logging
 from pathlib import Path
 
 import httpx
-from fastapi import Depends, FastAPI, HTTPException, Query, Response, status
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, status
 from fastapi.responses import HTMLResponse
 
-from app.auth import verify_api_key
+from app.auth import extract_client_info, verify_api_key
 from app.config import Settings, get_settings
+from app.notify import send_login_notification
 from app.instagram import (
     BatchInProgressError,
     InvalidSessionError,
@@ -72,6 +73,26 @@ def home() -> HTMLResponse:
 @app.get("/health", response_model=HealthResponse)
 def health() -> HealthResponse:
     """Lightweight health check without auth or external calls."""
+    return HealthResponse(ok=True)
+
+
+@app.post(
+    "/auth/verify",
+    response_model=HealthResponse,
+    dependencies=[Depends(verify_api_key)],
+)
+def verify_login(
+    request: Request,
+    settings: Settings = Depends(get_settings),
+) -> HealthResponse:
+    """Verify passcode/API key for UI login and send a login notification."""
+    client_ip, user_agent = extract_client_info(request)
+    send_login_notification(
+        settings,
+        event="login_success",
+        client_ip=client_ip,
+        user_agent=user_agent,
+    )
     return HealthResponse(ok=True)
 
 

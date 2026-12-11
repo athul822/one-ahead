@@ -269,3 +269,42 @@ def test_concurrent_request_returns_409(monkeypatch, test_settings: Settings):
         app.dependency_overrides.clear()
 
     assert first_result.get("status") == 200
+
+
+def test_login_verify_notifies_and_bruteforce_locks_out(monkeypatch, test_settings: Settings):
+    events: list[str] = []
+
+    def fake_notify(settings, event, client_ip, user_agent, detail=""):
+        events.append(event)
+        return True
+
+    monkeypatch.setattr("app.auth.send_login_notification", fake_notify)
+    monkeypatch.setattr("app.main.send_login_notification", fake_notify)
+
+    strict = test_settings.model_copy(
+        update={"api_key": "4321", "max_failed_attempts": 3, "lockout_seconds": 60}
+    )
+    client = _client_with_settings(strict)
+    try:
+        r1 = client.post("/auth/verify", headers={"X-API-Key": "0000"})
+        assert r1.status_code == 401
+        r2 = client.post("/auth/verify", headers={"X-API-Key": "1111"})
+        assert r2.status_code == 401
+        r3 = client.post("/auth/verify", headers={"X-API-Key": "2222"})
+        assert r3.status_code == 429
+
+        # Even the right code is blocked while locked out.
+        r_blocked = client.post("/auth/verify", headers={"X-API-Key": "4321"})
+        assert r_blocked.status_code == 429
+
+        # Reset rate limiter and verify valid login notifies.
+        from app.auth import reset_rate_limiter
+
+        reset_rate_limiter()
+        r_ok = client.post("/auth/verify", headers={"X-API-Key": "4321"})
+        assert r_ok.status_code == 200
+        assert r_ok.json() == {"ok": True}
+
+        assert events == ["login_failed", "login_locked", "login_success"]
+    finally:
+        app.dependency_overrides.clear()
