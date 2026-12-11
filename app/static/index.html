@@ -1,0 +1,902 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>IG Archive Manager</title>
+  <style>
+    :root {
+      --bg: #0b0d12;
+      --surface: #131722;
+      --surface-2: #1a2030;
+      --border: #273046;
+      --text: #eef2ff;
+      --muted: #94a3b8;
+      --accent: #6366f1;
+      --accent-hover: #4f46e5;
+      --green: #10b981;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: radial-gradient(circle at top right, #181c30 0%, var(--bg) 55%);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    button, input, textarea {
+      font: inherit;
+      color: inherit;
+    }
+    .hidden { display: none !important; }
+
+    /* Auth Gate */
+    .gate {
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 28px;
+      width: 100%;
+      max-width: 420px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+    }
+    .card h1 { margin: 0 0 8px; font-size: 1.35rem; }
+    .card p { margin: 0 0 18px; color: var(--muted); font-size: 0.92rem; line-height: 1.45; }
+    .field {
+      width: 100%;
+      padding: 11px 13px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      outline: none;
+    }
+    .field:focus { border-color: var(--accent); }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 10px 16px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 0.9rem;
+      transition: background 0.15s, border-color 0.15s, opacity 0.15s;
+    }
+    .btn:hover:not(:disabled) { border-color: #475569; background: #222a3f; }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .btn-primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+    .btn-green {
+      background: rgba(16, 185, 129, 0.16);
+      border-color: rgba(16, 185, 129, 0.45);
+      color: #6ee7b7;
+    }
+    .btn-amber {
+      background: rgba(245, 158, 11, 0.16);
+      border-color: rgba(245, 158, 11, 0.45);
+      color: #fcd34d;
+    }
+    .btn-danger {
+      background: rgba(239, 68, 68, 0.14);
+      border-color: rgba(239, 68, 68, 0.45);
+      color: #fca5a5;
+    }
+
+    /* App Layout */
+    .shell {
+      max-width: 1220px;
+      margin: 0 auto;
+      padding: 20px 18px 110px;
+    }
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 18px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand h1 { margin: 0; font-size: 1.25rem; }
+    .pill-muted {
+      font-size: 0.78rem;
+      color: var(--muted);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      padding: 3px 9px;
+      border-radius: 999px;
+    }
+    .toolbar-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+    .filters-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+      padding: 12px 14px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+    }
+    .tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+    .tab {
+      padding: 8px 14px;
+      border-radius: 999px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 0.88rem;
+    }
+    .tab.active {
+      background: var(--accent);
+      color: #fff;
+    }
+    .tab:not(.active):hover { background: var(--surface-2); color: var(--text); }
+
+    .banner {
+      padding: 12px 16px;
+      border-radius: 12px;
+      margin-bottom: 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 0.9rem;
+      border: 1px solid;
+    }
+    .banner-error {
+      background: rgba(239, 68, 68, 0.12);
+      border-color: rgba(239, 68, 68, 0.45);
+      color: #fecaca;
+    }
+    .banner-info {
+      background: rgba(99, 102, 241, 0.14);
+      border-color: rgba(99, 102, 241, 0.45);
+      color: #c7d2fe;
+    }
+
+    /* Manual URL drawer */
+    .drawer {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+    .drawer textarea {
+      width: 100%;
+      min-height: 88px;
+      resize: vertical;
+      margin: 10px 0 12px;
+    }
+
+    /* Grid */
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(215px, 1fr));
+      gap: 14px;
+    }
+    .post-card {
+      background: var(--surface);
+      border: 2px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      transition: transform 0.12s, border-color 0.15s, box-shadow 0.15s;
+      user-select: none;
+    }
+    .post-card:hover { transform: translateY(-2px); border-color: #475569; }
+    .post-card.selected {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.25);
+    }
+    .thumb-wrap {
+      position: relative;
+      aspect-ratio: 1 / 1;
+      background: #0f131d;
+      display: grid;
+      place-items: center;
+      overflow: hidden;
+    }
+    .thumb-wrap img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .thumb-placeholder {
+      color: var(--muted);
+      font-size: 0.8rem;
+      text-align: center;
+      padding: 12px;
+    }
+    .badge-top-left, .badge-top-right {
+      position: absolute;
+      top: 8px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      backdrop-filter: blur(6px);
+    }
+    .badge-top-left { left: 8px; }
+    .badge-top-right {
+      right: 8px;
+      width: 24px;
+      height: 24px;
+      padding: 0;
+      display: grid;
+      place-items: center;
+      background: rgba(11, 13, 18, 0.72);
+      border: 1.5px solid rgba(255, 255, 255, 0.45);
+      color: #fff;
+    }
+    .post-card.selected .badge-top-right {
+      background: var(--accent);
+      border-color: var(--accent);
+    }
+    .badge-archived { background: rgba(245, 158, 11, 0.88); color: #111827; }
+    .badge-active { background: rgba(16, 185, 129, 0.88); color: #052e16; }
+
+    .post-meta {
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      flex: 1;
+    }
+    .post-meta-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.76rem;
+      color: var(--muted);
+    }
+    .post-caption {
+      font-size: 0.84rem;
+      line-height: 1.35;
+      color: var(--text);
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      min-height: 2.25em;
+    }
+    .post-link {
+      color: #a5b4fc;
+      text-decoration: none;
+      font-weight: 600;
+    }
+    .post-link:hover { text-decoration: underline; }
+
+    .pagination {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px;
+      margin-top: 22px;
+    }
+
+    /* Sticky Action Bar */
+    .action-bar {
+      position: fixed;
+      left: 50%;
+      bottom: 18px;
+      transform: translateX(-50%);
+      width: min(94vw, 760px);
+      background: rgba(19, 23, 34, 0.95);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 12px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+      z-index: 40;
+    }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.65);
+      display: grid;
+      place-items: center;
+      padding: 20px;
+      z-index: 50;
+    }
+
+    .empty {
+      text-align: center;
+      padding: 48px 16px;
+      color: var(--muted);
+      border: 1px dashed var(--border);
+      border-radius: var(--radius);
+    }
+  </style>
+</head>
+<body>
+  <!-- Auth Gate -->
+  <section id="auth-gate" class="gate">
+    <form id="auth-form" class="card">
+      <h1>IG Archive Manager</h1>
+      <p>Enter your <code>API_KEY</code> to list your posts and archive or unarchive items on your account.</p>
+      <input id="api-key-input" class="field" type="password" placeholder="X-API-Key" autocomplete="current-password" required />
+      <div id="auth-error" class="banner banner-error hidden" style="margin-top:12px;margin-bottom:0;"></div>
+      <button id="auth-submit" class="btn btn-primary" type="submit" style="width:100%;margin-top:14px;">Unlock</button>
+    </form>
+  </section>
+
+  <!-- Main App -->
+  <main id="app-shell" class="shell hidden">
+    <header class="topbar">
+      <div class="brand">
+        <h1>IG Archive Manager</h1>
+        <span id="counts-pill" class="pill-muted">0 loaded</span>
+      </div>
+      <div class="toolbar-actions">
+        <button id="btn-refresh" class="btn" type="button">Refresh</button>
+        <button id="btn-toggle-manual" class="btn" type="button">Paste URLs / IDs</button>
+        <button id="btn-open-session" class="btn" type="button">Update Session</button>
+        <button id="btn-signout" class="btn btn-danger" type="button">Lock</button>
+      </div>
+    </header>
+
+    <div id="status-banner" class="banner hidden"></div>
+
+    <!-- Optional Manual Input Drawer -->
+    <section id="manual-drawer" class="drawer hidden">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+        <strong>Manual Batch (URLs, shortcodes, or media PKs — one per line or comma-separated)</strong>
+        <button id="btn-close-manual" class="btn" type="button" style="padding:4px 10px;">Close</button>
+      </div>
+      <textarea id="manual-input" class="field" placeholder="https://www.instagram.com/p/Co-UES7P8BW.../&#10;B1LbfVPlwIA"></textarea>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button id="btn-manual-unarchive" class="btn btn-green" type="button">Unarchive Entered</button>
+        <button id="btn-manual-archive" class="btn btn-amber" type="button">Archive Entered</button>
+      </div>
+    </section>
+
+    <!-- Filter & Selection Controls -->
+    <div class="filters-row">
+      <div class="tabs" role="tablist">
+        <button class="tab active" data-filter="all" type="button">All</button>
+        <button class="tab" data-filter="active" type="button">Active</button>
+        <button class="tab" data-filter="archived" type="button">Archived</button>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button id="btn-select-visible" class="btn" type="button">Select Visible</button>
+        <button id="btn-clear-selection" class="btn" type="button">Clear Selection</button>
+      </div>
+    </div>
+
+    <div id="posts-grid" class="grid"></div>
+    <div id="empty-state" class="empty hidden">No posts loaded for this filter.</div>
+
+    <div class="pagination">
+      <button id="btn-more-active" class="btn hidden" type="button">Load more Active posts</button>
+      <button id="btn-more-archived" class="btn hidden" type="button">Load more Archived posts</button>
+    </div>
+  </main>
+
+  <!-- Sticky Selection Action Bar -->
+  <div id="action-bar" class="action-bar hidden">
+    <span id="selection-summary" style="font-weight:600;">0 selected</span>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <button id="btn-unarchive-selected" class="btn btn-green" type="button">Unarchive Selected</button>
+      <button id="btn-archive-selected" class="btn btn-amber" type="button">Archive Selected</button>
+    </div>
+  </div>
+
+  <!-- Session Update Modal -->
+  <div id="session-modal" class="modal-backdrop hidden">
+    <form id="session-form" class="card" style="max-width:520px;">
+      <h1>Update Instagram Session</h1>
+      <p>Run <code>python scripts/export_session.py</code> locally, then paste the <code>IG_SESSION_B64</code> string below (requires Upstash Redis configured).</p>
+      <textarea id="session-b64-input" class="field" rows="4" placeholder="Paste IG_SESSION_B64..." required></textarea>
+      <div id="session-error" class="banner banner-error hidden" style="margin-top:12px;margin-bottom:0;"></div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px;">
+        <button id="btn-cancel-session" class="btn" type="button">Cancel</button>
+        <button id="btn-save-session" class="btn btn-primary" type="submit">Save Session</button>
+      </div>
+    </form>
+  </div>
+
+  <script>
+    (() => {
+      const STORAGE_KEY = "ig_unarchive_api_key";
+      const BATCH_LIMIT = 10;
+
+      const state = {
+        apiKey: localStorage.getItem(STORAGE_KEY) || "",
+        filter: "all",
+        posts: new Map(), // pk -> MediaItem
+        selected: new Set(), // pk
+        activeCursor: "",
+        archivedCursor: "",
+        hasMoreActive: false,
+        hasMoreArchived: false,
+        busy: false,
+        thumbUrls: new Map(), // rawUrl -> objectUrl
+      };
+
+      const $ = (id) => document.getElementById(id);
+      const authGate = $("auth-gate");
+      const appShell = $("app-shell");
+      const authError = $("auth-error");
+      const statusBanner = $("status-banner");
+      const postsGrid = $("posts-grid");
+      const emptyState = $("empty-state");
+      const actionBar = $("action-bar");
+
+      function showBanner(msg, isError = false, includeSessionBtn = false) {
+        statusBanner.textContent = "";
+        statusBanner.className = "banner " + (isError ? "banner-error" : "banner-info");
+        const span = document.createElement("span");
+        span.textContent = msg;
+        statusBanner.appendChild(span);
+        if (includeSessionBtn) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "btn btn-primary";
+          btn.textContent = "Update Session";
+          btn.onclick = () => $("session-modal").classList.remove("hidden");
+          statusBanner.appendChild(btn);
+        }
+        statusBanner.classList.remove("hidden");
+      }
+
+      function hideBanner() {
+        statusBanner.classList.add("hidden");
+      }
+
+      async function apiFetch(path, options = {}) {
+        const headers = Object.assign(
+          { "X-API-Key": state.apiKey },
+          options.headers || {}
+        );
+        const resp = await fetch(path, Object.assign({}, options, { headers }));
+        if (resp.status === 401) {
+          lockApp("Invalid or expired API key.");
+          throw new Error("Unauthorized (401)");
+        }
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) {
+          throw new Error(data.detail || `Request failed (${resp.status})`);
+        }
+        return data;
+      }
+
+      function lockApp(errorMsg = "") {
+        state.apiKey = "";
+        localStorage.removeItem(STORAGE_KEY);
+        state.posts.clear();
+        state.selected.clear();
+        appShell.classList.add("hidden");
+        authGate.classList.remove("hidden");
+        if (errorMsg) {
+          authError.textContent = errorMsg;
+          authError.classList.remove("hidden");
+        } else {
+          authError.classList.add("hidden");
+        }
+      }
+
+      function mediaTypeLabel(item) {
+        if (item.product_type === "clips") return "Reel";
+        if (item.media_type === 8) return "Album";
+        if (item.media_type === 2) return "Video";
+        return "Photo";
+      }
+
+      function formatDate(iso) {
+        if (!iso) return "";
+        const d = new Date(iso);
+        return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString();
+      }
+
+      function filteredPosts() {
+        const list = Array.from(state.posts.values()).filter((p) => {
+          if (state.filter === "active") return !p.archived;
+          if (state.filter === "archived") return p.archived;
+          return true;
+        });
+        list.sort((a, b) => (b.taken_at || "").localeCompare(a.taken_at || ""));
+        return list;
+      }
+
+      const thumbQueue = [];
+      let thumbWorkers = 0;
+      function loadThumb(rawUrl, imgEl, placeholderEl) {
+        if (!rawUrl) return;
+        if (state.thumbUrls.has(rawUrl)) {
+          imgEl.src = state.thumbUrls.get(rawUrl);
+          imgEl.classList.remove("hidden");
+          placeholderEl.classList.add("hidden");
+          return;
+        }
+        thumbQueue.push({ rawUrl, imgEl, placeholderEl });
+        pumpThumbQueue();
+      }
+
+      function pumpThumbQueue() {
+        while (thumbWorkers < 4 && thumbQueue.length > 0) {
+          const job = thumbQueue.shift();
+          thumbWorkers++;
+          fetch(`/media-thumb?url=${encodeURIComponent(job.rawUrl)}`, {
+            headers: { "X-API-Key": state.apiKey },
+          })
+            .then((r) => (r.ok ? r.blob() : Promise.reject()))
+            .then((blob) => {
+              const objUrl = URL.createObjectURL(blob);
+              state.thumbUrls.set(job.rawUrl, objUrl);
+              job.imgEl.src = objUrl;
+              job.imgEl.classList.remove("hidden");
+              job.placeholderEl.classList.add("hidden");
+            })
+            .catch(() => {
+              job.placeholderEl.textContent = "Preview unavailable";
+            })
+            .finally(() => {
+              thumbWorkers--;
+              pumpThumbQueue();
+            });
+        }
+      }
+
+      function updateCountsAndBar() {
+        const all = Array.from(state.posts.values());
+        const activeCount = all.filter((p) => !p.archived).length;
+        const archivedCount = all.filter((p) => p.archived).length;
+        $("counts-pill").textContent = `${activeCount} active · ${archivedCount} archived`;
+
+        const selCount = state.selected.size;
+        $("selection-summary").textContent = `${selCount} post${selCount === 1 ? "" : "s"} selected`;
+        actionBar.classList.toggle("hidden", selCount === 0);
+
+        $("btn-more-active").classList.toggle("hidden", !state.hasMoreActive);
+        $("btn-more-archived").classList.toggle("hidden", !state.hasMoreArchived);
+      }
+
+      function renderGrid() {
+        const items = filteredPosts();
+        postsGrid.textContent = "";
+        emptyState.classList.toggle("hidden", items.length > 0);
+
+        for (const item of items) {
+          const card = document.createElement("article");
+          card.className = "post-card" + (state.selected.has(item.pk) ? " selected" : "");
+          card.onclick = (e) => {
+            if (e.target.closest("a")) return;
+            if (state.selected.has(item.pk)) state.selected.delete(item.pk);
+            else state.selected.add(item.pk);
+            card.classList.toggle("selected");
+            checkBadge.textContent = state.selected.has(item.pk) ? "✓" : "";
+            updateCountsAndBar();
+          };
+
+          const thumbWrap = document.createElement("div");
+          thumbWrap.className = "thumb-wrap";
+
+          const placeholder = document.createElement("div");
+          placeholder.className = "thumb-placeholder";
+          placeholder.textContent = item.thumbnail_url ? "Loading..." : mediaTypeLabel(item);
+
+          const img = document.createElement("img");
+          img.alt = item.code || item.pk;
+          img.className = "hidden";
+          if (item.thumbnail_url) loadThumb(item.thumbnail_url, img, placeholder);
+
+          const statusBadge = document.createElement("span");
+          statusBadge.className = "badge-top-left " + (item.archived ? "badge-archived" : "badge-active");
+          statusBadge.textContent = item.archived ? "Archived" : "Active";
+
+          const checkBadge = document.createElement("span");
+          checkBadge.className = "badge-top-right";
+          checkBadge.textContent = state.selected.has(item.pk) ? "✓" : "";
+
+          thumbWrap.append(placeholder, img, statusBadge, checkBadge);
+
+          const meta = document.createElement("div");
+          meta.className = "post-meta";
+
+          const row = document.createElement("div");
+          row.className = "post-meta-row";
+          const typeSpan = document.createElement("span");
+          typeSpan.textContent = `${mediaTypeLabel(item)} · ${formatDate(item.taken_at)}`;
+          row.appendChild(typeSpan);
+
+          if (item.permalink) {
+            const link = document.createElement("a");
+            link.href = item.permalink;
+            link.target = "_blank";
+            link.rel = "noopener noreferrer";
+            link.className = "post-link";
+            link.textContent = "Open";
+            row.appendChild(link);
+          }
+
+          const caption = document.createElement("div");
+          caption.className = "post-caption";
+          caption.textContent = item.caption || item.code || item.pk;
+
+          meta.append(row, caption);
+          card.append(thumbWrap, meta);
+          postsGrid.appendChild(card);
+        }
+        updateCountsAndBar();
+      }
+
+      async function fetchPage(tab, cursor = "") {
+        const res = await apiFetch(
+          `/posts?tab=${encodeURIComponent(tab)}&cursor=${encodeURIComponent(cursor)}&limit=18`
+        );
+        for (const item of res.items || []) {
+          state.posts.set(item.pk, item);
+        }
+        if (tab === "active") {
+          state.activeCursor = res.next_cursor || "";
+          state.hasMoreActive = Boolean(res.next_cursor);
+        } else {
+          state.archivedCursor = res.next_cursor || "";
+          state.hasMoreArchived = Boolean(res.next_cursor);
+        }
+        if (res.aborted) {
+          showBanner(
+            `Stopped (${res.abort_reason}): ${res.error || "Session or rate-limit issue."}`,
+            true,
+            res.abort_reason === "session_invalid"
+          );
+          return false;
+        }
+        if (res.error) {
+          showBanner(`Could not load ${tab} posts: ${res.error}`, true);
+        }
+        return true;
+      }
+
+      async function loadInitialPosts() {
+        if (state.busy) return;
+        state.busy = true;
+        hideBanner();
+        showBanner("Loading your active and archived posts...", false);
+        try {
+          state.posts.clear();
+          state.selected.clear();
+          state.activeCursor = "";
+          state.archivedCursor = "";
+          const okActive = await fetchPage("active", "");
+          if (okActive) {
+            await fetchPage("archived", "");
+          }
+          if (statusBanner.classList.contains("banner-info")) hideBanner();
+          renderGrid();
+        } catch (err) {
+          showBanner(err.message, true);
+        } finally {
+          state.busy = false;
+        }
+      }
+
+      async function runBatchAction(endpoint, ids, label) {
+        if (!ids.length || state.busy) return;
+        state.busy = true;
+        $("btn-unarchive-selected").disabled = true;
+        $("btn-archive-selected").disabled = true;
+
+        const chunks = [];
+        for (let i = 0; i < ids.length; i += BATCH_LIMIT) {
+          chunks.push(ids.slice(i, i + BATCH_LIMIT));
+        }
+
+        let doneCount = 0;
+        let failedCount = 0;
+        let skippedCount = 0;
+        let abortedReason = null;
+
+        try {
+          for (let i = 0; i < chunks.length; i++) {
+            showBanner(
+              `${label}: processing batch ${i + 1} of ${chunks.length} (${chunks[i].length} posts)...`,
+              false
+            );
+            const res = await apiFetch(endpoint, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ post_ids: chunks[i] }),
+            });
+
+            for (const r of res.results || []) {
+              if (r.status === "done") {
+                doneCount++;
+                const existing = state.posts.get(r.id);
+                if (existing) {
+                  existing.archived = endpoint === "/archive";
+                }
+                state.selected.delete(r.id);
+              } else if (r.status === "skipped") {
+                skippedCount++;
+              } else {
+                failedCount++;
+              }
+            }
+            renderGrid();
+
+            if (res.aborted) {
+              abortedReason = res.abort_reason || "aborted";
+              break;
+            }
+          }
+
+          if (abortedReason) {
+            showBanner(
+              `${label} aborted (${abortedReason}). Done: ${doneCount}, Failed: ${failedCount}, Skipped: ${skippedCount}.`,
+              true,
+              abortedReason === "session_invalid"
+            );
+          } else {
+            showBanner(
+              `${label} finished. Done: ${doneCount}, Failed: ${failedCount}.`,
+              failedCount > 0
+            );
+          }
+        } catch (err) {
+          showBanner(`${label} error: ${err.message}`, true);
+        } finally {
+          state.busy = false;
+          $("btn-unarchive-selected").disabled = false;
+          $("btn-archive-selected").disabled = false;
+        }
+      }
+
+      // Events
+      $("auth-form").onsubmit = async (e) => {
+        e.preventDefault();
+        const key = $("api-key-input").value.trim();
+        if (!key) return;
+        authError.classList.add("hidden");
+        $("auth-submit").disabled = true;
+        try {
+          state.apiKey = key;
+          localStorage.setItem(STORAGE_KEY, key);
+          authGate.classList.add("hidden");
+          appShell.classList.remove("hidden");
+          await loadInitialPosts();
+        } catch (err) {
+          lockApp(err.message);
+        } finally {
+          $("auth-submit").disabled = false;
+        }
+      };
+
+      $("btn-signout").onclick = () => lockApp();
+      $("btn-refresh").onclick = () => loadInitialPosts();
+
+      document.querySelectorAll(".tab").forEach((btn) => {
+        btn.onclick = () => {
+          document.querySelectorAll(".tab").forEach((t) => t.classList.remove("active"));
+          btn.classList.add("active");
+          state.filter = btn.dataset.filter;
+          renderGrid();
+        };
+      });
+
+      $("btn-select-visible").onclick = () => {
+        for (const p of filteredPosts()) state.selected.add(p.pk);
+        renderGrid();
+      };
+      $("btn-clear-selection").onclick = () => {
+        state.selected.clear();
+        renderGrid();
+      };
+
+      $("btn-unarchive-selected").onclick = () =>
+        runBatchAction("/unarchive", Array.from(state.selected), "Unarchive");
+      $("btn-archive-selected").onclick = () =>
+        runBatchAction("/archive", Array.from(state.selected), "Archive");
+
+      $("btn-more-active").onclick = async () => {
+        if (state.busy || !state.activeCursor) return;
+        state.busy = true;
+        try {
+          await fetchPage("active", state.activeCursor);
+          renderGrid();
+        } catch (err) {
+          showBanner(err.message, true);
+        } finally {
+          state.busy = false;
+        }
+      };
+      $("btn-more-archived").onclick = async () => {
+        if (state.busy || !state.archivedCursor) return;
+        state.busy = true;
+        try {
+          await fetchPage("archived", state.archivedCursor);
+          renderGrid();
+        } catch (err) {
+          showBanner(err.message, true);
+        } finally {
+          state.busy = false;
+        }
+      };
+
+      $("btn-toggle-manual").onclick = () => $("manual-drawer").classList.toggle("hidden");
+      $("btn-close-manual").onclick = () => $("manual-drawer").classList.add("hidden");
+      function parseManualIds() {
+        return Array.from(
+          new Set(
+            $("manual-input")
+              .value.split(/[\s,]+/)
+              .map((s) => s.trim())
+              .filter(Boolean)
+          )
+        );
+      }
+      $("btn-manual-unarchive").onclick = () => runBatchAction("/unarchive", parseManualIds(), "Unarchive");
+      $("btn-manual-archive").onclick = () => runBatchAction("/archive", parseManualIds(), "Archive");
+
+      $("btn-open-session").onclick = () => {
+        $("session-error").classList.add("hidden");
+        $("session-modal").classList.remove("hidden");
+      };
+      $("btn-cancel-session").onclick = () => $("session-modal").classList.add("hidden");
+      $("session-form").onsubmit = async (e) => {
+        e.preventDefault();
+        const b64 = $("session-b64-input").value.trim();
+        $("session-error").classList.add("hidden");
+        $("btn-save-session").disabled = true;
+        try {
+          await apiFetch("/session", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ session_b64: b64 }),
+          });
+          $("session-b64-input").value = "";
+          $("session-modal").classList.add("hidden");
+          showBanner("Session updated in Upstash Redis. Refreshing posts...", false);
+          await loadInitialPosts();
+        } catch (err) {
+          $("session-error").textContent = err.message;
+          $("session-error").classList.remove("hidden");
+        } finally {
+          $("btn-save-session").disabled = false;
+        }
+      };
+
+      if (state.apiKey) {
+        authGate.classList.add("hidden");
+        appShell.classList.remove("hidden");
+        loadInitialPosts();
+      }
+    })();
+  </script>
+</body>
+</html>
+

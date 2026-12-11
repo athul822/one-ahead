@@ -11,6 +11,7 @@ import os
 import sys
 from pathlib import Path
 
+import httpx
 from instagrapi import Client
 from instagrapi.exceptions import ChallengeRequired, TwoFactorRequired
 
@@ -24,6 +25,32 @@ def _challenge_code_handler(username: str, choice) -> str:
         ).strip()
         if code:
             return code
+
+
+def _maybe_upload_session(b64_session: str) -> None:
+    """Optionally push the freshly exported session to a deployed API's POST /session."""
+    api_url = input(
+        "\nOptional: Enter deployed API base URL to upload session now (or press Enter to skip): "
+    ).strip().rstrip("/")
+    if not api_url:
+        return
+
+    api_key = getpass.getpass("Enter API_KEY for that server (input hidden): ").strip()
+    if not api_key:
+        print("Skipped upload: empty API_KEY.", file=sys.stderr)
+        return
+
+    try:
+        with httpx.Client(timeout=15.0) as http:
+            resp = http.post(
+                f"{api_url}/session",
+                headers={"X-API-Key": api_key},
+                json={"session_b64": b64_session},
+            )
+            resp.raise_for_status()
+        print("Uploaded session to remote Upstash Redis successfully.")
+    except Exception as exc:
+        print(f"Remote upload failed ({type(exc).__name__}: {exc})", file=sys.stderr)
 
 
 def main() -> int:
@@ -84,9 +111,10 @@ def main() -> int:
     print("\nPaste this value into your IG_SESSION_B64 environment variable:\n")
     print(b64_session)
     print("\n" + "=" * 72)
+
+    _maybe_upload_session(b64_session)
     return 0
 
 
 if __name__ == "__main__":
     raise SystemExit(main())
-

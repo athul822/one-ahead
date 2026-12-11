@@ -3,10 +3,11 @@ from pydantic import BaseModel, Field, field_validator
 
 
 PostStatus = Literal["done", "failed", "invalid_id", "skipped"]
+PostTab = Literal["active", "archived"]
 
 
 class UnarchiveRequest(BaseModel):
-    """Request body for POST /unarchive."""
+    """Request body for POST /unarchive and POST /archive."""
 
     post_ids: list[str] = Field(..., min_length=1)
 
@@ -29,7 +30,7 @@ class UnarchiveRequest(BaseModel):
 
 
 class PostResult(BaseModel):
-    """Per-post unarchive outcome."""
+    """Per-post archive/unarchive outcome."""
 
     id: str
     status: PostStatus
@@ -37,11 +38,51 @@ class PostResult(BaseModel):
 
 
 class UnarchiveResponse(BaseModel):
-    """Response payload for POST /unarchive."""
+    """Response payload for POST /unarchive and POST /archive."""
 
     results: list[PostResult]
     aborted: bool = False
     abort_reason: str | None = None
+
+
+class MediaItem(BaseModel):
+    """Normalized Instagram post summary returned by GET /posts."""
+
+    pk: str
+    id: str
+    code: str
+    media_type: int
+    product_type: str = ""
+    thumbnail_url: str | None = None
+    caption: str = ""
+    taken_at: str
+    like_count: int = 0
+    comment_count: int = 0
+    archived: bool
+    permalink: str
+
+
+class PostsResponse(BaseModel):
+    """Response payload for GET /posts."""
+
+    items: list[MediaItem]
+    next_cursor: str = ""
+    aborted: bool = False
+    abort_reason: str | None = None
+    error: str | None = None
+
+
+class SessionUpdateRequest(BaseModel):
+    """Request body for POST /session."""
+
+    session_b64: str = Field(..., min_length=1)
+
+
+class SessionUpdateResponse(BaseModel):
+    """Response payload for POST /session."""
+
+    ok: bool = True
+    storage: Literal["upstash_redis"] = "upstash_redis"
 
 
 class HealthResponse(BaseModel):

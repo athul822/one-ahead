@@ -1,27 +1,99 @@
 import logging
-from fastapi import Depends, FastAPI, HTTPException, status
+from pathlib import Path
+
+import httpx
+from fastapi import Depends, FastAPI, HTTPException, Query, Response, status
+from fastapi.responses import HTMLResponse
 
 from app.auth import verify_api_key
 from app.config import Settings, get_settings
-from app.instagram import BatchInProgressError, unarchive_batch
-from app.models import HealthResponse, UnarchiveRequest, UnarchiveResponse
+from app.instagram import (
+    BatchInProgressError,
+    InvalidSessionError,
+    InvalidThumbUrlError,
+    UpstashNotConfiguredError,
+    archive_batch,
+    fetch_media_thumb,
+    list_posts,
+    unarchive_batch,
+    update_session_b64,
+)
+from app.models import (
+    HealthResponse,
+    PostTab,
+    PostsResponse,
+    SessionUpdateRequest,
+    SessionUpdateResponse,
+    UnarchiveRequest,
+    UnarchiveResponse,
+)
 
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s %(levelname)s [%(name)s] %(message)s",
 )
 
+STATIC_INDEX = Path(__file__).resolve().parent / "static" / "index.html"
+
 app = FastAPI(
     title="ig-unarchive-service",
-    description="Personal API for sequentially unarchiving posts on a single Instagram account.",
-    version="1.0.0",
+    description="Personal API & web app for managing archived posts on a single Instagram account.",
+    version="1.1.0",
 )
+
+
+def _execute_batch(
+    payload: UnarchiveRequest,
+    settings: Settings,
+    runner,
+) -> UnarchiveResponse:
+    if len(payload.post_ids) > settings.max_batch:
+        raise HTTPException(
+            status_code=getattr(status, "HTTP_422_UNPROCESSABLE_CONTENT", 422),
+            detail=f"post_ids may contain at most {settings.max_batch} items",
+        )
+    try:
+        return runner(payload.post_ids, settings)
+    except BatchInProgressError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(exc),
+        ) from exc
+
+
+@app.get("/", response_class=HTMLResponse, include_in_schema=False)
+def home() -> HTMLResponse:
+    """Serve the single-page web management UI."""
+    if not STATIC_INDEX.exists():
+        raise HTTPException(status_code=404, detail="Web UI not found")
+    return HTMLResponse(content=STATIC_INDEX.read_text(encoding="utf-8"))
 
 
 @app.get("/health", response_model=HealthResponse)
 def health() -> HealthResponse:
     """Lightweight health check without auth or external calls."""
     return HealthResponse(ok=True)
+
+
+@app.get(
+    "/posts",
+    response_model=PostsResponse,
+    dependencies=[Depends(verify_api_key)],
+)
+def get_posts(
+    tab: PostTab = Query(default="archived"),
+    cursor: str = Query(default=""),
+    limit: int = Query(default=18, ge=1, le=50),
+    settings: Settings = Depends(get_settings),
+) -> PostsResponse:
+    """List a page of active or archived posts on the configured account."""
+    try:
+        return list_posts(tab=tab, settings=settings, cursor=cursor, limit=limit)
+    except BatchInProgressError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(exc),
+        ) from exc
 
 
 @app.post(
@@ -34,17 +106,74 @@ def unarchive(
     settings: Settings = Depends(get_settings),
 ) -> UnarchiveResponse:
     """Sequentially unarchive the requested post IDs on the configured account."""
-    if len(payload.post_ids) > settings.max_batch:
-        raise HTTPException(
-            status_code=getattr(status, "HTTP_422_UNPROCESSABLE_CONTENT", 422),
-            detail=f"post_ids may contain at most {settings.max_batch} items",
-        )
+    return _execute_batch(payload, settings, unarchive_batch)
 
+
+@app.post(
+    "/archive",
+    response_model=UnarchiveResponse,
+    dependencies=[Depends(verify_api_key)],
+)
+def archive(
+    payload: UnarchiveRequest,
+    settings: Settings = Depends(get_settings),
+) -> UnarchiveResponse:
+    """Sequentially archive the requested post IDs on the configured account."""
+    return _execute_batch(payload, settings, archive_batch)
+
+
+@app.post(
+    "/session",
+    response_model=SessionUpdateResponse,
+    dependencies=[Depends(verify_api_key)],
+)
+def update_session(
+    payload: SessionUpdateRequest,
+    settings: Settings = Depends(get_settings),
+) -> SessionUpdateResponse:
+    """Validate and persist a fresh IG_SESSION_B64 string to Upstash Redis."""
     try:
-        return unarchive_batch(payload.post_ids, settings)
-    except BatchInProgressError as exc:
+        update_session_b64(payload.session_b64, settings)
+    except UpstashNotConfiguredError as exc:
         raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
+            status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(exc),
         ) from exc
+    except InvalidSessionError as exc:
+        raise HTTPException(
+            status_code=getattr(status, "HTTP_422_UNPROCESSABLE_CONTENT", 422),
+            detail=str(exc),
+        ) from exc
+    except httpx.HTTPError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Failed to store session in Upstash Redis: {type(exc).__name__}",
+        ) from exc
+    return SessionUpdateResponse(ok=True)
 
+
+@app.get(
+    "/media-thumb",
+    dependencies=[Depends(verify_api_key)],
+    include_in_schema=False,
+)
+def media_thumb(url: str = Query(..., min_length=1)) -> Response:
+    """Authenticated proxy for Instagram CDN thumbnails to bypass hotlink blocks."""
+    try:
+        content, content_type = fetch_media_thumb(url)
+    except InvalidThumbUrlError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+    except httpx.HTTPError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Failed to fetch thumbnail: {type(exc).__name__}",
+        ) from exc
+
+    return Response(
+        content=content,
+        media_type=content_type,
+        headers={"Cache-Control": "private, max-age=1800"},
+    )

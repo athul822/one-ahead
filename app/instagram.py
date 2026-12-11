@@ -29,17 +29,30 @@ from instagrapi.exceptions import (
 
 from app.auth import mask_secret
 from app.config import Settings
-from app.models import PostResult, UnarchiveResponse
+from app.models import (
+    MediaItem,
+    PostResult,
+    PostTab,
+    PostsResponse,
+    UnarchiveResponse,
+)
 
 logger = logging.getLogger(__name__)
 
-# Process-level lock ensuring only one unarchive batch executes at a time.
+# Process-level lock ensuring only one Instagram batch/fetch executes at a time.
 _BATCH_LOCK = threading.Lock()
 
 _NUMERIC_RE = re.compile(r"^\d{1,30}$")
 _PK_USERID_RE = re.compile(r"^(\d{1,30})_(\d{1,30})$")
 _SHORTCODE_RE = re.compile(r"^[A-Za-z0-9_-]{6,45}$")
 _URL_MEDIA_SEGMENTS = {"p", "reel", "reels", "tv"}
+
+_ALLOWED_THUMB_SUFFIXES = (
+    ".cdninstagram.com",
+    ".fbcdn.net",
+    ".instagram.com",
+)
+_MAX_THUMB_BYTES = 5 * 1024 * 1024
 
 SESSION_INVALID_EXCEPTIONS = (
     LoginRequired,
@@ -65,9 +78,14 @@ _ALREADY_VISIBLE_MARKERS = (
     "already in feed",
 )
 
+_ALREADY_ARCHIVED_MARKERS = (
+    "already archived",
+    "already only me",
+)
+
 
 class BatchInProgressError(Exception):
-    """Raised when another unarchive batch is already running."""
+    """Raised when another Instagram operation is already running."""
 
 
 class InvalidSessionError(Exception):
@@ -78,6 +96,14 @@ class InvalidPostIdError(Exception):
     """Raised when a post identifier cannot be parsed into a media PK."""
 
 
+class UpstashNotConfiguredError(Exception):
+    """Raised when runtime session updates are attempted without Upstash Redis."""
+
+
+class InvalidThumbUrlError(Exception):
+    """Raised when a requested thumbnail URL is outside the Instagram CDN allowlist."""
+
+
 def _sanitize_error_message(exc: BaseException) -> str:
     """Return a concise, secret-free error message."""
     msg = f"{type(exc).__name__}: {exc}".strip()
@@ -86,10 +112,11 @@ def _sanitize_error_message(exc: BaseException) -> str:
     return msg
 
 
-def _is_already_visible_error(exc: BaseException) -> bool:
-    """Return True when Instagram indicates the post is already unarchived/visible."""
+def _is_already_in_target_state(exc: BaseException, revert: bool) -> bool:
+    """Return True when Instagram indicates the post is already in the desired state."""
     msg = str(exc).lower()
-    return any(marker in msg for marker in _ALREADY_VISIBLE_MARKERS)
+    markers = _ALREADY_VISIBLE_MARKERS if revert else _ALREADY_ARCHIVED_MARKERS
+    return any(marker in msg for marker in markers)
 
 
 def _classify_abort(exc: BaseException) -> str | None:
@@ -154,6 +181,19 @@ class UpstashSessionStore:
             resp.raise_for_status()
 
 
+def _make_store(
+    settings: Settings,
+    store_factory: Callable[[Settings], UpstashSessionStore] | None = None,
+) -> UpstashSessionStore:
+    if store_factory is not None:
+        return store_factory(settings)
+    return UpstashSessionStore(
+        settings.upstash_redis_rest_url or "",
+        settings.upstash_redis_rest_token or "",
+        settings.upstash_session_key,
+    )
+
+
 def load_session_dict(
     settings: Settings,
     store_factory: Callable[[Settings], UpstashSessionStore] | None = None,
@@ -163,15 +203,7 @@ def load_session_dict(
     session_b64: str | None = None
 
     if settings.has_upstash:
-        store = (
-            store_factory(settings)
-            if store_factory
-            else UpstashSessionStore(
-                settings.upstash_redis_rest_url or "",
-                settings.upstash_redis_rest_token or "",
-                settings.upstash_session_key,
-            )
-        )
+        store = _make_store(settings, store_factory=store_factory)
         try:
             session_b64 = store.get_session_b64()
             if session_b64:
@@ -213,7 +245,27 @@ def save_session_if_needed(
             store.set_session_b64(encoded)
             logger.info("Persisted refreshed session to Upstash Redis (len=%d)", len(encoded))
     except Exception as exc:
-        logger.warning("Failed to persist refreshed session to Upstash Redis (%s)", type(exc).__name__)
+        logger.warning(
+            "Failed to persist refreshed session to Upstash Redis (%s)",
+            type(exc).__name__,
+        )
+
+
+def update_session_b64(
+    session_b64: str,
+    settings: Settings,
+    store_factory: Callable[[Settings], UpstashSessionStore] | None = None,
+) -> None:
+    """Validate and save a new base64 session into Upstash Redis."""
+    if not settings.has_upstash and store_factory is None:
+        raise UpstashNotConfiguredError(
+            "UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN must be set to update sessions at runtime"
+        )
+    parsed = decode_session_b64(session_b64)
+    normalized_b64 = encode_session_b64(parsed)
+    store = _make_store(settings, store_factory=store_factory)
+    store.set_session_b64(normalized_b64)
+    logger.info("Updated stored session in Upstash Redis (len=%d)", len(normalized_b64))
 
 
 def build_client(session_data: dict[str, Any], settings: Settings) -> Client:
@@ -241,7 +293,6 @@ def _extract_shortcode_from_url(raw: str) -> str:
         raise InvalidPostIdError("URL host must be instagram.com")
 
     parts = [p for p in parsed.path.split("/") if p]
-    # Support /p/<code>/, /reel/<code>/, or /<username>/p/<code>/
     code: str | None = None
     if len(parts) >= 2 and parts[0].lower() in _URL_MEDIA_SEGMENTS:
         code = parts[1]
@@ -250,7 +301,8 @@ def _extract_shortcode_from_url(raw: str) -> str:
 
     if not code or not _SHORTCODE_RE.match(code):
         raise InvalidPostIdError("URL does not contain a valid media shortcode")
-    return f"https://www.instagram.com/{parts[0].lower() if parts[0].lower() in _URL_MEDIA_SEGMENTS else parts[1].lower()}/{code}/"
+    seg = parts[0].lower() if parts[0].lower() in _URL_MEDIA_SEGMENTS else parts[1].lower()
+    return f"https://www.instagram.com/{seg}/{code}/"
 
 
 def normalize_post_id(client: Client, raw_id: str) -> str:
@@ -308,17 +360,18 @@ def _abort_all(
     return UnarchiveResponse(results=results, aborted=True, abort_reason=reason)
 
 
-def unarchive_batch(
+def run_archive_batch(
     post_ids: list[str],
     settings: Settings,
+    revert: bool = True,
     client_factory: Callable[[dict[str, Any], Settings], Client] | None = None,
     store_factory: Callable[[Settings], UpstashSessionStore] | None = None,
     sleep_fn: Callable[[float], None] | None = None,
     rng: random.Random | None = None,
 ) -> UnarchiveResponse:
-    """Sequentially unarchive posts on the authenticated account under a process lock."""
+    """Sequentially archive (revert=False) or unarchive (revert=True) posts under a lock."""
     if not _BATCH_LOCK.acquire(blocking=False):
-        raise BatchInProgressError("Another unarchive batch is already in progress")
+        raise BatchInProgressError("Another Instagram operation is already in progress")
 
     factory = client_factory if client_factory is not None else build_client
     do_sleep = sleep_fn if sleep_fn is not None else time.sleep
@@ -364,8 +417,8 @@ def unarchive_batch(
 
             performed_request = True
             try:
-                # Verified in instagrapi 2.2.1 & 3.2.26: Client.media_archive takes revert=True (not undo=True).
-                ok = client.media_archive(target_id, revert=True)
+                # Verified in instagrapi 2.2.1 & 3.2.26: Client.media_archive takes revert=True/False.
+                ok = client.media_archive(target_id, revert=revert)
                 if ok is False:
                     results.append(
                         PostResult(
@@ -395,7 +448,7 @@ def unarchive_batch(
                         error_message=err_msg,
                     )
 
-                if _is_already_visible_error(exc):
+                if _is_already_in_target_state(exc, revert=revert):
                     results.append(PostResult(id=raw_id, status="done"))
                 else:
                     results.append(
@@ -413,3 +466,197 @@ def unarchive_batch(
     finally:
         _BATCH_LOCK.release()
 
+
+def unarchive_batch(
+    post_ids: list[str],
+    settings: Settings,
+    client_factory: Callable[[dict[str, Any], Settings], Client] | None = None,
+    store_factory: Callable[[Settings], UpstashSessionStore] | None = None,
+    sleep_fn: Callable[[float], None] | None = None,
+    rng: random.Random | None = None,
+) -> UnarchiveResponse:
+    """Sequentially unarchive posts on the authenticated account under a process lock."""
+    return run_archive_batch(
+        post_ids=post_ids,
+        settings=settings,
+        revert=True,
+        client_factory=client_factory,
+        store_factory=store_factory,
+        sleep_fn=sleep_fn,
+        rng=rng,
+    )
+
+
+def archive_batch(
+    post_ids: list[str],
+    settings: Settings,
+    client_factory: Callable[[dict[str, Any], Settings], Client] | None = None,
+    store_factory: Callable[[Settings], UpstashSessionStore] | None = None,
+    sleep_fn: Callable[[float], None] | None = None,
+    rng: random.Random | None = None,
+) -> UnarchiveResponse:
+    """Sequentially archive posts on the authenticated account under a process lock."""
+    return run_archive_batch(
+        post_ids=post_ids,
+        settings=settings,
+        revert=False,
+        client_factory=client_factory,
+        store_factory=store_factory,
+        sleep_fn=sleep_fn,
+        rng=rng,
+    )
+
+
+def _extract_thumbnail_url(media: Any) -> str | None:
+    """Pick the best available thumbnail URL from an instagrapi Media object."""
+    thumb = getattr(media, "thumbnail_url", None)
+    if thumb:
+        return str(thumb)
+
+    resources = getattr(media, "resources", None) or []
+    for res in resources:
+        res_thumb = getattr(res, "thumbnail_url", None)
+        if res_thumb:
+            return str(res_thumb)
+
+    image_versions2 = getattr(media, "image_versions2", None)
+    candidates = getattr(image_versions2, "candidates", None) or []
+    if candidates:
+        url = getattr(candidates[0], "url", None)
+        if url:
+            return str(url)
+    return None
+
+
+def _media_to_item(media: Any, archived: bool) -> MediaItem:
+    pk = str(getattr(media, "pk", ""))
+    code = str(getattr(media, "code", ""))
+    taken_at_raw = getattr(media, "taken_at", "")
+    taken_at = (
+        taken_at_raw.isoformat()
+        if hasattr(taken_at_raw, "isoformat")
+        else str(taken_at_raw)
+    )
+    media_type = int(getattr(media, "media_type", 1) or 1)
+    product_type = str(getattr(media, "product_type", "") or "")
+    seg = "reel" if product_type == "clips" else "p"
+    permalink = f"https://www.instagram.com/{seg}/{code}/" if code else ""
+    return MediaItem(
+        pk=pk,
+        id=str(getattr(media, "id", pk)),
+        code=code,
+        media_type=media_type,
+        product_type=product_type,
+        thumbnail_url=_extract_thumbnail_url(media),
+        caption=str(getattr(media, "caption_text", "") or ""),
+        taken_at=taken_at,
+        like_count=int(getattr(media, "like_count", 0) or 0),
+        comment_count=int(getattr(media, "comment_count", 0) or 0),
+        archived=archived,
+        permalink=permalink,
+    )
+
+
+def list_posts(
+    tab: PostTab,
+    settings: Settings,
+    cursor: str = "",
+    limit: int = 18,
+    client_factory: Callable[[dict[str, Any], Settings], Client] | None = None,
+    store_factory: Callable[[Settings], UpstashSessionStore] | None = None,
+) -> PostsResponse:
+    """Fetch a page of active or archived posts for the authenticated account."""
+    if not _BATCH_LOCK.acquire(blocking=False):
+        raise BatchInProgressError("Another Instagram operation is already in progress")
+
+    factory = client_factory if client_factory is not None else build_client
+    try:
+        try:
+            session_data, store = load_session_dict(settings, store_factory=store_factory)
+            client = factory(session_data, settings)
+        except InvalidSessionError:
+            return PostsResponse(
+                items=[],
+                next_cursor="",
+                aborted=True,
+                abort_reason="session_invalid",
+                error="Session missing or invalid; re-run scripts/export_session.py",
+            )
+
+        try:
+            if tab == "archived":
+                medias, next_cursor = client.archive_medias_paginated_v1(
+                    amount=limit, end_cursor=cursor
+                )
+            else:
+                user_id = getattr(client, "user_id", None)
+                if not isinstance(user_id, int) or isinstance(user_id, bool) or user_id <= 0:
+                    user_id = int(client.account_info().pk)
+                medias, next_cursor = client.user_medias_paginated_v1(
+                    str(user_id), amount=limit, end_cursor=cursor
+                )
+        except Exception as exc:
+            abort_reason = _classify_abort(exc)
+            if abort_reason is not None:
+                session_invalid = abort_reason == "session_invalid"
+                if not session_invalid:
+                    save_session_if_needed(client, store)
+                return PostsResponse(
+                    items=[],
+                    next_cursor="",
+                    aborted=True,
+                    abort_reason=abort_reason,
+                    error=(
+                        "Session invalid; re-run scripts/export_session.py"
+                        if session_invalid
+                        else _sanitize_error_message(exc)
+                    ),
+                )
+            return PostsResponse(
+                items=[],
+                next_cursor="",
+                aborted=False,
+                error=_sanitize_error_message(exc),
+            )
+
+        save_session_if_needed(client, store)
+        items = [_media_to_item(m, archived=(tab == "archived")) for m in medias]
+        return PostsResponse(
+            items=items,
+            next_cursor=next_cursor or "",
+            aborted=False,
+            abort_reason=None,
+        )
+    finally:
+        _BATCH_LOCK.release()
+
+
+def validate_media_thumb_url(url: str) -> str:
+    """Ensure thumbnail proxy URL points strictly to an HTTPS Instagram/Meta CDN host."""
+    raw = (url or "").strip()
+    parsed = urlparse(raw)
+    if parsed.scheme != "https" or not parsed.netloc:
+        raise InvalidThumbUrlError("Thumbnail URL must use HTTPS")
+    if parsed.username or parsed.password:
+        raise InvalidThumbUrlError("Credentials are not allowed in thumbnail URL")
+    host = parsed.hostname.lower() if parsed.hostname else ""
+    if not any(
+        host == suffix.lstrip(".") or host.endswith(suffix)
+        for suffix in _ALLOWED_THUMB_SUFFIXES
+    ):
+        raise InvalidThumbUrlError("Thumbnail host is not an allowed Instagram CDN domain")
+    return raw
+
+
+def fetch_media_thumb(url: str) -> tuple[bytes, str]:
+    """Fetch a validated Instagram CDN thumbnail image safely."""
+    safe_url = validate_media_thumb_url(url)
+    with httpx.Client(timeout=10.0, follow_redirects=False) as http:
+        resp = http.get(safe_url)
+        resp.raise_for_status()
+        content_type = resp.headers.get("content-type", "image/jpeg").split(";")[0].strip()
+        if not content_type.startswith("image/"):
+            raise InvalidThumbUrlError("Remote resource is not an image")
+        if len(resp.content) > _MAX_THUMB_BYTES:
+            raise InvalidThumbUrlError("Thumbnail exceeds maximum allowed size")
+        return resp.content, content_type

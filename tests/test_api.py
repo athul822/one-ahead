@@ -1,4 +1,6 @@
 import threading
+from datetime import datetime, timezone
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 from fastapi.testclient import TestClient
@@ -20,6 +22,19 @@ def test_health_requires_no_auth():
     assert resp.json() == {"ok": True}
 
 
+def test_home_serves_web_ui_without_leaking_secrets(test_settings: Settings):
+    client = _client_with_settings(test_settings)
+    try:
+        resp = client.get("/")
+        assert resp.status_code == 200
+        assert "text/html" in resp.headers.get("content-type", "")
+        assert "IG Archive Manager" in resp.text
+        assert test_settings.api_key not in resp.text
+        assert test_settings.ig_session_b64 not in resp.text
+    finally:
+        app.dependency_overrides.clear()
+
+
 def test_auth_missing_and_wrong_key(test_settings: Settings):
     client = _client_with_settings(test_settings)
     try:
@@ -32,6 +47,15 @@ def test_auth_missing_and_wrong_key(test_settings: Settings):
             json={"post_ids": ["123456789"]},
         )
         assert r_wrong.status_code == 401
+
+        r_posts = client.get("/posts")
+        assert r_posts.status_code == 401
+
+        r_archive = client.post("/archive", json={"post_ids": ["123456789"]})
+        assert r_archive.status_code == 401
+
+        r_session = client.post("/session", json={"session_b64": "abc"})
+        assert r_session.status_code == 401
     finally:
         app.dependency_overrides.clear()
 
@@ -114,6 +138,100 @@ def test_malformed_ids_are_marked_invalid_without_failing_batch(
         app.dependency_overrides.clear()
 
 
+def test_archive_endpoint_calls_revert_false(monkeypatch, test_settings: Settings):
+    mock_ig = make_mock_client()
+    monkeypatch.setattr("app.instagram.build_client", lambda s, cfg: mock_ig)
+    monkeypatch.setattr("app.instagram.time.sleep", lambda _s: None)
+
+    client = _client_with_settings(test_settings)
+    try:
+        resp = client.post(
+            "/archive",
+            headers={"X-API-Key": test_settings.api_key},
+            json={"post_ids": ["2110901750722920960"]},
+        )
+        assert resp.status_code == 200
+        assert resp.json()["results"] == [
+            {"id": "2110901750722920960", "status": "done", "error": None}
+        ]
+        mock_ig.media_archive.assert_called_once_with(
+            "2110901750722920960_1903424587", revert=False
+        )
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_get_posts_lists_archived_and_active(monkeypatch, test_settings: Settings):
+    mock_ig = make_mock_client()
+    fake_media = SimpleNamespace(
+        pk="3043958654278549590",
+        id="3043958654278549590_1903424587",
+        code="Co-UES7P8BW",
+        media_type=1,
+        product_type="feed",
+        thumbnail_url="https://scontent.cdninstagram.com/v/t51.jpg",
+        caption_text="Hello world",
+        taken_at=datetime(2025, 1, 2, 12, 0, tzinfo=timezone.utc),
+        like_count=12,
+        comment_count=2,
+    )
+    mock_ig.archive_medias_paginated_v1.return_value = ([fake_media], "cursor_1")
+    mock_ig.user_medias_paginated_v1.return_value = ([fake_media], "")
+    monkeypatch.setattr("app.instagram.build_client", lambda s, cfg: mock_ig)
+
+    client = _client_with_settings(test_settings)
+    headers = {"X-API-Key": test_settings.api_key}
+    try:
+        r_arch = client.get("/posts?tab=archived&limit=12", headers=headers)
+        assert r_arch.status_code == 200
+        data_arch = r_arch.json()
+        assert data_arch["next_cursor"] == "cursor_1"
+        assert data_arch["items"][0]["archived"] is True
+        assert data_arch["items"][0]["pk"] == "3043958654278549590"
+
+        r_act = client.get("/posts?tab=active&limit=12", headers=headers)
+        assert r_act.status_code == 200
+        data_act = r_act.json()
+        assert data_act["items"][0]["archived"] is False
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_session_update_endpoint_and_ssrf_thumb_guard(
+    monkeypatch, test_settings: Settings
+):
+    client = _client_with_settings(test_settings)
+    headers = {"X-API-Key": test_settings.api_key}
+    try:
+        # Without Upstash configured, /session fails cleanly with 400.
+        r_no_upstash = client.post(
+            "/session",
+            headers=headers,
+            json={"session_b64": make_b64_session()},
+        )
+        assert r_no_upstash.status_code == 400
+
+        # SSRF protection on /media-thumb rejects non-Instagram hosts and HTTP.
+        r_ssrf = client.get(
+            "/media-thumb?url=http://169.254.169.254/latest/meta-data/",
+            headers=headers,
+        )
+        assert r_ssrf.status_code == 400
+
+        monkeypatch.setattr(
+            "app.main.fetch_media_thumb",
+            lambda url: (b"\xff\xd8\xff", "image/jpeg"),
+        )
+        r_ok = client.get(
+            "/media-thumb?url=https://scontent.cdninstagram.com/pic.jpg",
+            headers=headers,
+        )
+        assert r_ok.status_code == 200
+        assert r_ok.headers["content-type"] == "image/jpeg"
+    finally:
+        app.dependency_overrides.clear()
+
+
 def test_concurrent_request_returns_409(monkeypatch, test_settings: Settings):
     entered = threading.Event()
     release = threading.Event()
@@ -151,4 +269,3 @@ def test_concurrent_request_returns_409(monkeypatch, test_settings: Settings):
         app.dependency_overrides.clear()
 
     assert first_result.get("status") == 200
-

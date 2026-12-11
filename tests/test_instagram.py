@@ -1,6 +1,8 @@
 import random
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
+import pytest
 from instagrapi.exceptions import (
     ChallengeRequired,
     ClientError,
@@ -11,11 +13,16 @@ from instagrapi.utils import InstagramIdCodec
 
 from app.config import Settings
 from app.instagram import (
+    InvalidThumbUrlError,
+    archive_batch,
     build_client,
     decode_session_b64,
     encode_session_b64,
+    list_posts,
     normalize_post_id,
     unarchive_batch,
+    update_session_b64,
+    validate_media_thumb_url,
 )
 from tests.conftest import make_b64_session, make_mock_client
 
@@ -68,7 +75,6 @@ def test_happy_path_all_done_and_delay_bounds(test_settings: Settings):
     assert all(r.status == "done" for r in resp.results)
     assert all(r.error is None for r in resp.results)
 
-    # N posts -> N - 1 inter-post delays within [MIN_DELAY, MAX_DELAY].
     assert len(recorded_delays) == len(post_ids) - 1
     assert all(
         test_settings.min_delay <= d <= test_settings.max_delay
@@ -78,6 +84,20 @@ def test_happy_path_all_done_and_delay_bounds(test_settings: Settings):
     for call in mock_ig.media_archive.call_args_list:
         assert call.kwargs.get("revert") is True
     mock_ig.login.assert_not_called()
+
+
+def test_archive_batch_uses_revert_false(test_settings: Settings):
+    mock_ig = make_mock_client()
+    resp = archive_batch(
+        ["1001", "1002"],
+        test_settings,
+        client_factory=lambda _s, _cfg: mock_ig,
+        sleep_fn=lambda _s: None,
+    )
+    assert resp.aborted is False
+    assert [r.status for r in resp.results] == ["done", "done"]
+    for call in mock_ig.media_archive.call_args_list:
+        assert call.kwargs.get("revert") is False
 
 
 def test_abort_on_challenge_required_post_3_of_5(test_settings: Settings):
@@ -202,6 +222,57 @@ def test_upstash_redis_session_preferred_and_refreshed(test_settings: Settings):
     assert decode_session_b64(saved_b64) == refreshed_payload
 
 
+def test_list_posts_extracts_carousel_thumbnail_and_handles_abort(test_settings: Settings):
+    mock_ig = make_mock_client()
+    carousel = SimpleNamespace(
+        pk="555",
+        id="555_1903424587",
+        code="Carousel123",
+        media_type=8,
+        product_type="carousel_container",
+        thumbnail_url=None,
+        resources=[SimpleNamespace(thumbnail_url="https://scontent.cdninstagram.com/r1.jpg")],
+        caption_text="Carousel post",
+        taken_at="2025-05-01T10:00:00Z",
+        like_count=3,
+        comment_count=1,
+    )
+    mock_ig.archive_medias_paginated_v1.return_value = ([carousel], "next_99")
+    res = list_posts(
+        "archived",
+        test_settings,
+        client_factory=lambda _s, _cfg: mock_ig,
+    )
+    assert res.aborted is False
+    assert res.next_cursor == "next_99"
+    assert res.items[0].thumbnail_url == "https://scontent.cdninstagram.com/r1.jpg"
+
+    mock_ig.archive_medias_paginated_v1.side_effect = ChallengeRequired("challenge")
+    aborted = list_posts(
+        "archived",
+        test_settings,
+        client_factory=lambda _s, _cfg: mock_ig,
+    )
+    assert aborted.aborted is True
+    assert aborted.abort_reason == "challenge_required"
+
+
+def test_update_session_b64_and_thumb_url_allowlist(test_settings: Settings):
+    mock_store = MagicMock()
+    new_b64 = make_b64_session({"cookies": {"ds_user_id": "42"}})
+    update_session_b64(new_b64, test_settings, store_factory=lambda _cfg: mock_store)
+    mock_store.set_session_b64.assert_called_once()
+
+    assert (
+        validate_media_thumb_url("https://scontent-bom2-1.cdninstagram.com/v/img.jpg")
+        == "https://scontent-bom2-1.cdninstagram.com/v/img.jpg"
+    )
+    with pytest.raises(InvalidThumbUrlError):
+        validate_media_thumb_url("https://evil.example.com/img.jpg")
+    with pytest.raises(InvalidThumbUrlError):
+        validate_media_thumb_url("http://scontent.cdninstagram.com/img.jpg")
+
+
 def test_build_client_applies_proxy(monkeypatch, test_settings: Settings):
     created: list[MagicMock] = []
 
@@ -220,4 +291,3 @@ def test_build_client_applies_proxy(monkeypatch, test_settings: Settings):
 
     created[0].set_proxy.assert_called_once_with("http://user:pass@127.0.0.1:8888")
     created[0].set_settings.assert_called_once_with(session_dict)
-
