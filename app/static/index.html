@@ -27,7 +27,7 @@
       color: var(--text);
       min-height: 100vh;
     }
-    button, input, textarea {
+    button, input, textarea, select {
       font: inherit;
       color: inherit;
     }
@@ -64,18 +64,19 @@
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      gap: 8px;
-      padding: 10px 16px;
+      gap: 6px;
+      padding: 9px 14px;
       border-radius: 10px;
       border: 1px solid var(--border);
       background: var(--surface-2);
       cursor: pointer;
       font-weight: 600;
-      font-size: 0.9rem;
+      font-size: 0.88rem;
       transition: background 0.15s, border-color 0.15s, opacity 0.15s;
     }
     .btn:hover:not(:disabled) { border-color: #475569; background: #222a3f; }
     .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-sm { padding: 6px 10px; font-size: 0.82rem; }
     .btn-primary {
       background: var(--accent);
       border-color: var(--accent);
@@ -102,15 +103,15 @@
     .shell {
       max-width: 1220px;
       margin: 0 auto;
-      padding: 20px 18px 110px;
+      padding: 18px 18px 110px;
     }
     .topbar {
       display: flex;
       flex-wrap: wrap;
-      gap: 12px;
+      gap: 10px;
       align-items: center;
       justify-content: space-between;
-      margin-bottom: 18px;
+      margin-bottom: 14px;
     }
     .brand { display: flex; align-items: center; gap: 10px; }
     .brand h1 { margin: 0; font-size: 1.25rem; }
@@ -131,38 +132,53 @@
       align-items: center;
       justify-content: space-between;
       margin-bottom: 16px;
-      padding: 12px 14px;
+      padding: 10px 14px;
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--radius);
     }
+    .filters-left {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
     .tabs { display: flex; flex-wrap: wrap; gap: 6px; }
     .tab {
-      padding: 8px 14px;
+      padding: 7px 13px;
       border-radius: 999px;
       border: 1px solid transparent;
       background: transparent;
       color: var(--muted);
       cursor: pointer;
       font-weight: 600;
-      font-size: 0.88rem;
+      font-size: 0.86rem;
     }
-    .tab.active {
-      background: var(--accent);
-      color: #fff;
-    }
+    .tab.active { background: var(--accent); color: #fff; }
     .tab:not(.active):hover { background: var(--surface-2); color: var(--text); }
 
+    .folder-crumb {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding-right: 10px;
+      border-right: 1px solid var(--border);
+    }
+    .folder-crumb-title {
+      font-weight: 700;
+      font-size: 0.94rem;
+    }
+
     .banner {
-      padding: 12px 16px;
+      padding: 11px 14px;
       border-radius: 12px;
-      margin-bottom: 16px;
+      margin-bottom: 14px;
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
       gap: 10px;
-      font-size: 0.9rem;
+      font-size: 0.88rem;
       border: 1px solid;
     }
     .banner-error {
@@ -170,33 +186,70 @@
       border-color: rgba(239, 68, 68, 0.45);
       color: #fecaca;
     }
-    .banner-info {
-      background: rgba(99, 102, 241, 0.14);
-      border-color: rgba(99, 102, 241, 0.45);
-      color: #c7d2fe;
-    }
 
     /* Manual URL drawer */
     .drawer {
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--radius);
-      padding: 16px;
+      padding: 14px;
       margin-bottom: 16px;
     }
     .drawer textarea {
       width: 100%;
-      min-height: 88px;
+      min-height: 84px;
       resize: vertical;
       margin: 10px 0 12px;
     }
 
-    /* Grid */
+    /* Grid: Folders first, then Posts */
     .grid {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(215px, 1fr));
       gap: 14px;
     }
+    .folder-card {
+      background: linear-gradient(160deg, rgba(99, 102, 241, 0.14), var(--surface));
+      border: 2px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      transition: transform 0.12s, border-color 0.15s;
+      user-select: none;
+    }
+    .folder-card:hover { transform: translateY(-2px); border-color: var(--accent); }
+    .folder-cover {
+      aspect-ratio: 1 / 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      background: rgba(15, 19, 29, 0.65);
+      padding: 18px;
+      text-align: center;
+    }
+    .folder-icon {
+      font-size: 2.6rem;
+      line-height: 1;
+    }
+    .folder-title {
+      font-weight: 700;
+      font-size: 1rem;
+      word-break: break-word;
+    }
+    .folder-sub {
+      padding: 10px 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.78rem;
+      color: var(--muted);
+      border-top: 1px solid var(--border);
+    }
+
     .post-card {
       background: var(--surface);
       border: 2px solid var(--border);
@@ -293,59 +346,14 @@
     }
     .post-link:hover { text-decoration: underline; }
 
-    .folder-badge {
-      display: inline-block;
-      align-self: flex-start;
-      font-size: 0.72rem;
-      font-weight: 600;
-      padding: 2px 8px;
-      border-radius: 999px;
-      background: rgba(99, 102, 241, 0.16);
-      border: 1px solid rgba(99, 102, 241, 0.4);
-      color: #c7d2fe;
-    }
-    .folders-row {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      align-items: center;
-      justify-content: space-between;
-      margin-bottom: 16px;
-      padding: 10px 14px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-    }
-    .folder-chips {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-      align-items: center;
-    }
-    .folder-chip {
-      padding: 6px 12px;
-      border-radius: 999px;
-      border: 1px solid var(--border);
-      background: var(--surface-2);
-      color: var(--muted);
-      cursor: pointer;
-      font-size: 0.84rem;
-      font-weight: 600;
-    }
-    .folder-chip.active {
-      background: rgba(99, 102, 241, 0.25);
-      border-color: var(--accent);
-      color: var(--text);
-    }
     .select-field {
-      padding: 9px 12px;
+      padding: 8px 11px;
       border-radius: 10px;
       border: 1px solid var(--border);
       background: var(--bg);
       color: var(--text);
-      font: inherit;
-      font-size: 0.88rem;
-      max-width: 210px;
+      font-size: 0.86rem;
+      max-width: 200px;
     }
 
     .pagination {
@@ -362,12 +370,12 @@
       left: 50%;
       bottom: 18px;
       transform: translateX(-50%);
-      width: min(95vw, 900px);
-      background: rgba(19, 23, 34, 0.95);
+      width: min(95vw, 880px);
+      background: rgba(19, 23, 34, 0.96);
       backdrop-filter: blur(12px);
       border: 1px solid var(--border);
       border-radius: 16px;
-      padding: 12px 16px;
+      padding: 11px 15px;
       display: flex;
       flex-wrap: wrap;
       align-items: center;
@@ -375,6 +383,56 @@
       gap: 10px;
       box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
       z-index: 40;
+    }
+
+    /* Popup Spinner & Floating Toast (zero layout space) */
+    .loading-popup {
+      position: fixed;
+      inset: 0;
+      background: rgba(7, 9, 14, 0.55);
+      backdrop-filter: blur(3px);
+      display: grid;
+      place-items: center;
+      z-index: 60;
+      padding: 20px;
+    }
+    .loading-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px 24px;
+      display: inline-flex;
+      align-items: center;
+      gap: 14px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+      font-weight: 600;
+      font-size: 0.92rem;
+    }
+    .spinner {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      border: 3px solid rgba(255, 255, 255, 0.16);
+      border-top-color: var(--accent);
+      animation: spin 0.75s linear infinite;
+      flex-shrink: 0;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .toast {
+      position: fixed;
+      top: 18px;
+      right: 18px;
+      background: var(--surface);
+      border: 1px solid var(--accent);
+      color: var(--text);
+      padding: 10px 16px;
+      border-radius: 12px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.5);
+      z-index: 55;
+      max-width: min(92vw, 400px);
     }
 
     /* Modal */
@@ -417,6 +475,7 @@
         <span id="counts-pill" class="pill-muted">0 loaded</span>
       </div>
       <div class="toolbar-actions">
+        <button id="btn-new-folder" class="btn btn-primary" type="button">+ New Folder</button>
         <button id="btn-refresh" class="btn" type="button">Refresh</button>
         <button id="btn-toggle-manual" class="btn" type="button">Paste URLs / IDs</button>
         <button id="btn-open-session" class="btn" type="button">Update Session</button>
@@ -424,13 +483,14 @@
       </div>
     </header>
 
-    <div id="status-banner" class="banner hidden"></div>
+    <!-- Shown only on errors/aborts -->
+    <div id="error-banner" class="banner banner-error hidden"></div>
 
     <!-- Optional Manual Input Drawer -->
     <section id="manual-drawer" class="drawer hidden">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
         <strong>Manual Batch (URLs, shortcodes, or media PKs — one per line or comma-separated)</strong>
-        <button id="btn-close-manual" class="btn" type="button" style="padding:4px 10px;">Close</button>
+        <button id="btn-close-manual" class="btn btn-sm" type="button">Close</button>
       </div>
       <textarea id="manual-input" class="field" placeholder="https://www.instagram.com/p/Co-UES7P8BW.../&#10;B1LbfVPlwIA"></textarea>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
@@ -439,33 +499,32 @@
       </div>
     </section>
 
-    <!-- Filter & Selection Controls -->
+    <!-- Single Filter & Folder Breadcrumb Bar -->
     <div class="filters-row">
-      <div class="tabs" role="tablist">
-        <button class="tab active" data-filter="all" type="button">All</button>
-        <button class="tab" data-filter="active" type="button">Active</button>
-        <button class="tab" data-filter="archived" type="button">Archived</button>
+      <div class="filters-left">
+        <div id="folder-crumb" class="folder-crumb hidden">
+          <button id="btn-back-root" class="btn btn-sm" type="button">← All</button>
+          <span id="folder-crumb-name" class="folder-crumb-title"></span>
+          <button id="btn-rename-folder" class="btn btn-sm" type="button">Rename</button>
+          <button id="btn-delete-folder" class="btn btn-sm btn-danger" type="button">Delete</button>
+        </div>
+        <div class="tabs" role="tablist">
+          <button class="tab active" data-filter="all" type="button">All</button>
+          <button class="tab" data-filter="active" type="button">Active</button>
+          <button class="tab" data-filter="archived" type="button">Archived</button>
+        </div>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <button id="btn-select-visible" class="btn" type="button">Select Visible</button>
-        <button id="btn-clear-selection" class="btn" type="button">Clear Selection</button>
+        <button id="btn-select-visible" class="btn btn-sm" type="button">Select Visible</button>
+        <button id="btn-clear-selection" class="btn btn-sm" type="button">Clear</button>
       </div>
     </div>
 
-    <!-- Folder Management Bar -->
-    <div class="folders-row">
-      <div id="folder-chips" class="folder-chips"></div>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-        <button id="btn-new-folder" class="btn" type="button">+ New Folder</button>
-        <button id="btn-rename-folder" class="btn hidden" type="button">Rename</button>
-        <button id="btn-delete-folder" class="btn btn-danger hidden" type="button">Delete</button>
-      </div>
-    </div>
-
+    <!-- Folders first, then posts -->
     <div id="posts-grid" class="grid"></div>
-    <div id="empty-state" class="empty hidden">No posts loaded for this filter.</div>
+    <div id="empty-state" class="empty hidden">No posts here yet.</div>
 
-    <div class="pagination">
+    <div id="pagination-row" class="pagination">
       <button id="btn-more-active" class="btn hidden" type="button">Load more Active posts</button>
       <button id="btn-more-archived" class="btn hidden" type="button">Load more Archived posts</button>
     </div>
@@ -481,6 +540,17 @@
       <button id="btn-archive-selected" class="btn btn-amber" type="button">Archive</button>
     </div>
   </div>
+
+  <!-- Popup Spinner -->
+  <div id="loading-popup" class="loading-popup hidden" role="status" aria-live="polite">
+    <div class="loading-box">
+      <span class="spinner" aria-hidden="true"></span>
+      <span id="loading-text">Loading...</span>
+    </div>
+  </div>
+
+  <!-- Auto-hiding Toast -->
+  <div id="toast" class="toast hidden"></div>
 
   <!-- Create / Rename Folder Modal -->
   <div id="folder-modal" class="modal-backdrop hidden">
@@ -519,50 +589,69 @@
       const state = {
         apiKey: localStorage.getItem(STORAGE_KEY) || "",
         filter: "all",
-        folderFilter: "all", // "all" | "unfiled" | <folder_id>
+        openFolderId: null, // null = root (folders first, then unfiled posts); string = opened folder
         editingFolderId: null,
-        folders: [], // [{id, name, created_at}]
+        folders: [],
         assignments: {}, // pk -> folder_id
         postsMeta: {}, // pk -> MediaItem
         foldersPersistent: true,
-        posts: new Map(), // pk -> MediaItem
+        posts: new Map(), // pk -> MediaItem (live loaded from /posts)
         selected: new Set(), // pk
         activeCursor: "",
         archivedCursor: "",
         hasMoreActive: false,
         hasMoreArchived: false,
         busy: false,
-        thumbUrls: new Map(), // rawUrl -> objectUrl
+        thumbUrls: new Map(),
       };
 
       const $ = (id) => document.getElementById(id);
       const authGate = $("auth-gate");
       const appShell = $("app-shell");
       const authError = $("auth-error");
-      const statusBanner = $("status-banner");
+      const errorBanner = $("error-banner");
+      const loadingPopup = $("loading-popup");
+      const loadingText = $("loading-text");
+      const toastEl = $("toast");
       const postsGrid = $("posts-grid");
       const emptyState = $("empty-state");
       const actionBar = $("action-bar");
+      let toastTimer = null;
 
-      function showBanner(msg, isError = false, includeSessionBtn = false) {
-        statusBanner.textContent = "";
-        statusBanner.className = "banner " + (isError ? "banner-error" : "banner-info");
+      function showLoading(msg = "Loading...") {
+        loadingText.textContent = msg;
+        loadingPopup.classList.remove("hidden");
+      }
+
+      function hideLoading() {
+        loadingPopup.classList.add("hidden");
+      }
+
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.remove("hidden");
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastEl.classList.add("hidden"), 3500);
+      }
+
+      function showError(msg, includeSessionBtn = false) {
+        errorBanner.textContent = "";
         const span = document.createElement("span");
         span.textContent = msg;
-        statusBanner.appendChild(span);
+        errorBanner.appendChild(span);
         if (includeSessionBtn) {
           const btn = document.createElement("button");
           btn.type = "button";
-          btn.className = "btn btn-primary";
+          btn.className = "btn btn-sm btn-primary";
           btn.textContent = "Update Session";
           btn.onclick = () => $("session-modal").classList.remove("hidden");
-          statusBanner.appendChild(btn);
+          errorBanner.appendChild(btn);
         }
-        statusBanner.classList.remove("hidden");
+        errorBanner.classList.remove("hidden");
       }
 
-      function hideBanner() {
-        statusBanner.classList.add("hidden");
+      function hideError() {
+        errorBanner.classList.add("hidden");
       }
 
       async function apiFetch(path, options = {}) {
@@ -595,11 +684,13 @@
       }
 
       function lockApp(errorMsg = "") {
+        hideLoading();
         state.apiKey = "";
         localStorage.removeItem(STORAGE_KEY);
         sessionStorage.removeItem(SESSION_VERIFIED_KEY);
         state.posts.clear();
         state.selected.clear();
+        state.openFolderId = null;
         appShell.classList.add("hidden");
         authGate.classList.remove("hidden");
         if (errorMsg) {
@@ -623,106 +714,48 @@
         return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString();
       }
 
-      function filteredPosts() {
-        const merged = new Map();
-        // Include cached metadata for foldered posts so folder views show all items.
-        if (state.folderFilter !== "all" && state.folderFilter !== "unfiled") {
-          for (const [pk, fid] of Object.entries(state.assignments)) {
-            if (fid === state.folderFilter && state.postsMeta[pk]) {
-              merged.set(pk, state.postsMeta[pk]);
-            }
-          }
-        }
-        for (const [pk, item] of state.posts.entries()) {
-          merged.set(pk, item);
-        }
-
-        const list = Array.from(merged.values()).filter((p) => {
-          if (state.filter === "active" && p.archived) return false;
-          if (state.filter === "archived" && !p.archived) return false;
-
-          const assigned = state.assignments[p.pk] || null;
-          if (state.folderFilter === "unfiled") return !assigned;
-          if (state.folderFilter !== "all") return assigned === state.folderFilter;
-          return true;
-        });
-        list.sort((a, b) => (b.taken_at || "").localeCompare(a.taken_at || ""));
-        return list;
-      }
-
       function folderNameById(fid) {
         const f = state.folders.find((x) => x.id === fid);
         return f ? f.name : "";
       }
 
-      function renderFolderControls() {
-        const chips = $("folder-chips");
-        chips.textContent = "";
-
-        const counts = {};
-        for (const fid of Object.values(state.assignments)) {
-          counts[fid] = (counts[fid] || 0) + 1;
+      function folderItemCount(fid) {
+        let count = 0;
+        for (const assignedId of Object.values(state.assignments)) {
+          if (assignedId === fid) count++;
         }
-
-        const addChip = (id, label) => {
-          const btn = document.createElement("button");
-          btn.type = "button";
-          btn.className = "folder-chip" + (state.folderFilter === id ? " active" : "");
-          btn.textContent = label;
-          btn.onclick = () => {
-            state.folderFilter = id;
-            renderFolderControls();
-            renderGrid();
-          };
-          chips.appendChild(btn);
-        };
-
-        addChip("all", "All Folders");
-        addChip("unfiled", "Unfiled");
-        for (const f of state.folders) {
-          addChip(f.id, `${f.name} (${counts[f.id] || 0})`);
-        }
-
-        const isCustomFolder =
-          state.folderFilter !== "all" &&
-          state.folderFilter !== "unfiled" &&
-          state.folders.some((f) => f.id === state.folderFilter);
-        $("btn-rename-folder").classList.toggle("hidden", !isCustomFolder);
-        $("btn-delete-folder").classList.toggle("hidden", !isCustomFolder);
-
-        const sel = $("move-folder-select");
-        const prevVal = sel.value;
-        sel.textContent = "";
-        const unfileOpt = document.createElement("option");
-        unfileOpt.value = "";
-        unfileOpt.textContent = "Remove from folder";
-        sel.appendChild(unfileOpt);
-        for (const f of state.folders) {
-          const opt = document.createElement("option");
-          opt.value = f.id;
-          opt.textContent = `Move to: ${f.name}`;
-          sel.appendChild(opt);
-        }
-        if (prevVal && state.folders.some((f) => f.id === prevVal)) {
-          sel.value = prevVal;
-        } else if (state.folders.length > 0) {
-          sel.value = state.folders[0].id;
-        }
+        return count;
       }
 
-      function applyFoldersState(data) {
-        state.folders = data.folders || [];
-        state.assignments = data.assignments || {};
-        state.postsMeta = data.posts_meta || {};
-        state.foldersPersistent = Boolean(data.persistent);
-        if (
-          state.folderFilter !== "all" &&
-          state.folderFilter !== "unfiled" &&
-          !state.folders.some((f) => f.id === state.folderFilter)
-        ) {
-          state.folderFilter = "all";
+      function visiblePosts() {
+        const merged = new Map();
+        if (state.openFolderId) {
+          for (const [pk, fid] of Object.entries(state.assignments)) {
+            if (fid === state.openFolderId && state.postsMeta[pk]) {
+              merged.set(pk, state.postsMeta[pk]);
+            }
+          }
+          for (const [pk, item] of state.posts.entries()) {
+            if (state.assignments[pk] === state.openFolderId) {
+              merged.set(pk, item);
+            }
+          }
+        } else {
+          // Root view shows folders first, then remaining (unfiled) posts.
+          for (const [pk, item] of state.posts.entries()) {
+            if (!state.assignments[pk]) {
+              merged.set(pk, item);
+            }
+          }
         }
-        renderFolderControls();
+
+        const list = Array.from(merged.values()).filter((p) => {
+          if (state.filter === "active") return !p.archived;
+          if (state.filter === "archived") return p.archived;
+          return true;
+        });
+        list.sort((a, b) => (b.taken_at || "").localeCompare(a.taken_at || ""));
+        return list;
       }
 
       const thumbQueue = [];
@@ -764,26 +797,116 @@
         }
       }
 
+      function renderFolderControls() {
+        const currentFolder = state.openFolderId
+          ? state.folders.find((f) => f.id === state.openFolderId)
+          : null;
+
+        const crumb = $("folder-crumb");
+        if (currentFolder) {
+          $("folder-crumb-name").textContent = `📁 ${currentFolder.name}`;
+          crumb.classList.remove("hidden");
+        } else {
+          crumb.classList.add("hidden");
+        }
+
+        const sel = $("move-folder-select");
+        const prevVal = sel.value;
+        sel.textContent = "";
+        if (state.openFolderId) {
+          const unfileOpt = document.createElement("option");
+          unfileOpt.value = "";
+          unfileOpt.textContent = "Remove from folder";
+          sel.appendChild(unfileOpt);
+        }
+        for (const f of state.folders) {
+          if (f.id === state.openFolderId) continue;
+          const opt = document.createElement("option");
+          opt.value = f.id;
+          opt.textContent = `Move to: ${f.name}`;
+          sel.appendChild(opt);
+        }
+        if (sel.options.length === 0) {
+          const emptyOpt = document.createElement("option");
+          emptyOpt.value = "";
+          emptyOpt.textContent = "No folders yet";
+          sel.appendChild(emptyOpt);
+        } else if (
+          prevVal &&
+          Array.from(sel.options).some((o) => o.value === prevVal)
+        ) {
+          sel.value = prevVal;
+        }
+      }
+
+      function applyFoldersState(data) {
+        state.folders = data.folders || [];
+        state.assignments = data.assignments || {};
+        state.postsMeta = data.posts_meta || {};
+        state.foldersPersistent = Boolean(data.persistent);
+        if (
+          state.openFolderId &&
+          !state.folders.some((f) => f.id === state.openFolderId)
+        ) {
+          state.openFolderId = null;
+        }
+        renderFolderControls();
+      }
+
       function updateCountsAndBar() {
         const all = Array.from(state.posts.values());
         const activeCount = all.filter((p) => !p.archived).length;
         const archivedCount = all.filter((p) => p.archived).length;
-        $("counts-pill").textContent = `${activeCount} active · ${archivedCount} archived`;
+        $("counts-pill").textContent = `${state.folders.length} folders · ${activeCount} active · ${archivedCount} archived`;
 
         const selCount = state.selected.size;
         $("selection-summary").textContent = `${selCount} post${selCount === 1 ? "" : "s"} selected`;
         actionBar.classList.toggle("hidden", selCount === 0);
 
-        $("btn-more-active").classList.toggle("hidden", !state.hasMoreActive);
-        $("btn-more-archived").classList.toggle("hidden", !state.hasMoreArchived);
+        const atRoot = !state.openFolderId;
+        $("btn-more-active").classList.toggle("hidden", !atRoot || !state.hasMoreActive);
+        $("btn-more-archived").classList.toggle("hidden", !atRoot || !state.hasMoreArchived);
       }
 
       function renderGrid() {
-        const items = filteredPosts();
+        renderFolderControls();
         postsGrid.textContent = "";
-        emptyState.classList.toggle("hidden", items.length > 0);
+        const posts = visiblePosts();
 
-        for (const item of items) {
+        let renderedFolders = 0;
+        // At root, render folders first, then remaining (unfiled) posts.
+        if (!state.openFolderId) {
+          for (const folder of state.folders) {
+            renderedFolders++;
+            const card = document.createElement("article");
+            card.className = "folder-card";
+            card.onclick = () => openFolder(folder.id);
+
+            const cover = document.createElement("div");
+            cover.className = "folder-cover";
+            const icon = document.createElement("div");
+            icon.className = "folder-icon";
+            icon.textContent = "📁";
+            const title = document.createElement("div");
+            title.className = "folder-title";
+            title.textContent = folder.name;
+            cover.append(icon, title);
+
+            const sub = document.createElement("div");
+            sub.className = "folder-sub";
+            const countSpan = document.createElement("span");
+            const count = folderItemCount(folder.id);
+            countSpan.textContent = `${count} post${count === 1 ? "" : "s"}`;
+            const openSpan = document.createElement("span");
+            openSpan.textContent = "Open →";
+            sub.append(countSpan, openSpan);
+
+            card.append(cover, sub);
+            postsGrid.appendChild(card);
+          }
+        }
+
+        for (const item of posts) {
           const card = document.createElement("article");
           card.className = "post-card" + (state.selected.has(item.pk) ? " selected" : "");
           card.onclick = (e) => {
@@ -841,18 +964,27 @@
           caption.textContent = item.caption || item.code || item.pk;
 
           meta.append(row, caption);
-          const fid = state.assignments[item.pk];
-          const fname = fid ? folderNameById(fid) : "";
-          if (fname) {
-            const fbadge = document.createElement("span");
-            fbadge.className = "folder-badge";
-            fbadge.textContent = `📁 ${fname}`;
-            meta.appendChild(fbadge);
-          }
           card.append(thumbWrap, meta);
           postsGrid.appendChild(card);
         }
+
+        emptyState.classList.toggle("hidden", renderedFolders + posts.length > 0);
         updateCountsAndBar();
+      }
+
+      async function openFolder(folderId) {
+        state.openFolderId = folderId;
+        state.selected.clear();
+        showLoading(`Opening ${folderNameById(folderId)}...`);
+        try {
+          const data = await apiFetch("/folders");
+          applyFoldersState(data);
+        } catch (err) {
+          showError(err.message);
+        } finally {
+          hideLoading();
+          renderGrid();
+        }
       }
 
       async function fetchPage(tab, cursor = "") {
@@ -870,44 +1002,39 @@
           state.hasMoreArchived = Boolean(res.next_cursor);
         }
         if (res.aborted) {
-          showBanner(
+          showError(
             `Stopped (${res.abort_reason}): ${res.error || "Session or rate-limit issue."}`,
-            true,
             res.abort_reason === "session_invalid"
           );
           return false;
         }
         if (res.error) {
-          showBanner(`Could not load ${tab} posts: ${res.error}`, true);
+          showError(`Could not load ${tab} posts: ${res.error}`);
         }
         return true;
-      }
-
-      async function loadFolders() {
-        const data = await apiFetch("/folders");
-        applyFoldersState(data);
       }
 
       async function loadInitialPosts() {
         if (state.busy) return;
         state.busy = true;
-        hideBanner();
-        showBanner("Loading your posts and folders...", false);
+        hideError();
+        showLoading("Loading folders and posts...");
         try {
           state.posts.clear();
           state.selected.clear();
           state.activeCursor = "";
           state.archivedCursor = "";
-          await loadFolders();
+          const foldersData = await apiFetch("/folders");
+          applyFoldersState(foldersData);
           const okActive = await fetchPage("active", "");
           if (okActive) {
             await fetchPage("archived", "");
           }
-          if (statusBanner.classList.contains("banner-info")) hideBanner();
           renderGrid();
         } catch (err) {
-          showBanner(err.message, true);
+          showError(err.message);
         } finally {
+          hideLoading();
           state.busy = false;
         }
       }
@@ -917,6 +1044,7 @@
         state.busy = true;
         $("btn-unarchive-selected").disabled = true;
         $("btn-archive-selected").disabled = true;
+        hideError();
 
         const chunks = [];
         for (let i = 0; i < ids.length; i += BATCH_LIMIT) {
@@ -930,10 +1058,7 @@
 
         try {
           for (let i = 0; i < chunks.length; i++) {
-            showBanner(
-              `${label}: processing batch ${i + 1} of ${chunks.length} (${chunks[i].length} posts)...`,
-              false
-            );
+            showLoading(`${label}: batch ${i + 1} of ${chunks.length} (${chunks[i].length} posts)...`);
             const res = await apiFetch(endpoint, {
               method: "POST",
               headers: { "Content-Type": "application/json" },
@@ -944,12 +1069,8 @@
               if (r.status === "done") {
                 doneCount++;
                 const existing = state.posts.get(r.id);
-                if (existing) {
-                  existing.archived = endpoint === "/archive";
-                }
-                if (state.postsMeta[r.id]) {
-                  state.postsMeta[r.id].archived = endpoint === "/archive";
-                }
+                if (existing) existing.archived = endpoint === "/archive";
+                if (state.postsMeta[r.id]) state.postsMeta[r.id].archived = endpoint === "/archive";
                 state.selected.delete(r.id);
               } else if (r.status === "skipped") {
                 skippedCount++;
@@ -966,20 +1087,19 @@
           }
 
           if (abortedReason) {
-            showBanner(
+            showError(
               `${label} aborted (${abortedReason}). Done: ${doneCount}, Failed: ${failedCount}, Skipped: ${skippedCount}.`,
-              true,
               abortedReason === "session_invalid"
             );
+          } else if (failedCount > 0) {
+            showError(`${label} finished with errors. Done: ${doneCount}, Failed: ${failedCount}.`);
           } else {
-            showBanner(
-              `${label} finished. Done: ${doneCount}, Failed: ${failedCount}.`,
-              failedCount > 0
-            );
+            showToast(`${label} finished (${doneCount} done).`);
           }
         } catch (err) {
-          showBanner(`${label} error: ${err.message}`, true);
+          showError(`${label} error: ${err.message}`);
         } finally {
+          hideLoading();
           state.busy = false;
           $("btn-unarchive-selected").disabled = false;
           $("btn-archive-selected").disabled = false;
@@ -1010,6 +1130,12 @@
       $("btn-signout").onclick = () => lockApp();
       $("btn-refresh").onclick = () => loadInitialPosts();
 
+      $("btn-back-root").onclick = () => {
+        state.openFolderId = null;
+        state.selected.clear();
+        renderGrid();
+      };
+
       document.querySelectorAll(".tab").forEach((btn) => {
         btn.onclick = () => {
           document.querySelectorAll(".tab").forEach((t) => t.classList.remove("active"));
@@ -1020,7 +1146,7 @@
       });
 
       $("btn-select-visible").onclick = () => {
-        for (const p of filteredPosts()) state.selected.add(p.pk);
+        for (const p of visiblePosts()) state.selected.add(p.pk);
         renderGrid();
       };
       $("btn-clear-selection").onclick = () => {
@@ -1042,7 +1168,7 @@
         $("folder-name-input").focus();
       };
       $("btn-rename-folder").onclick = () => {
-        const current = state.folders.find((f) => f.id === state.folderFilter);
+        const current = state.folders.find((f) => f.id === state.openFolderId);
         if (!current) return;
         state.editingFolderId = current.id;
         $("folder-modal-title").textContent = "Rename Folder";
@@ -1069,15 +1195,9 @@
             body: JSON.stringify({ name }),
           });
           applyFoldersState(data);
-          if (!isRename && data.folders && data.folders.length) {
-            const created = data.folders[data.folders.length - 1];
-            $("move-folder-select").value = created.id;
-          }
           $("folder-modal").classList.add("hidden");
           renderGrid();
-          if (!data.persistent) {
-            showBanner("Folder saved in memory (configure Upstash Redis in Vercel to persist folders across restarts).", false);
-          }
+          showToast(isRename ? `Renamed to "${name}".` : `Created folder "${name}".`);
         } catch (err) {
           $("folder-error").textContent = err.message;
           $("folder-error").classList.remove("hidden");
@@ -1087,31 +1207,39 @@
       };
 
       $("btn-delete-folder").onclick = async () => {
-        const current = state.folders.find((f) => f.id === state.folderFilter);
-        if (!current || !confirm(`Delete folder "${current.name}"? Posts will remain on Instagram.`)) return;
+        const current = state.folders.find((f) => f.id === state.openFolderId);
+        if (!current || !confirm(`Delete folder "${current.name}"? Posts stay on Instagram.`)) return;
+        showLoading("Deleting folder...");
         try {
           const data = await apiFetch(`/folders/${encodeURIComponent(current.id)}`, {
             method: "DELETE",
           });
+          state.openFolderId = null;
           applyFoldersState(data);
           renderGrid();
+          showToast(`Deleted "${current.name}".`);
         } catch (err) {
-          showBanner(err.message, true);
+          showError(err.message);
+        } finally {
+          hideLoading();
         }
       };
 
       $("btn-move-folder").onclick = async () => {
         const ids = Array.from(state.selected);
         if (!ids.length) return;
-        const targetId = $("move-folder-select").value || null;
-        if (targetId === null && state.folders.length === 0) {
-          showBanner("Create a folder first using '+ New Folder'.", true);
+        if (state.folders.length === 0) {
+          showToast("Create a folder first using '+ New Folder'.");
           return;
         }
+        const targetId = $("move-folder-select").value || null;
+        if (targetId === null && !state.openFolderId) return;
+
         const meta = ids
           .map((pk) => state.posts.get(pk) || state.postsMeta[pk])
           .filter(Boolean);
         $("btn-move-folder").disabled = true;
+        showLoading("Moving posts...");
         try {
           const data = await apiFetch("/folders/move", {
             method: "POST",
@@ -1125,11 +1253,15 @@
           applyFoldersState(data);
           state.selected.clear();
           renderGrid();
-          const label = targetId ? `Moved ${ids.length} post(s) to "${folderNameById(targetId)}".` : `Removed ${ids.length} post(s) from folder.`;
-          showBanner(label, false);
+          showToast(
+            targetId
+              ? `Moved ${ids.length} post(s) to "${folderNameById(targetId)}".`
+              : `Removed ${ids.length} post(s) from folder.`
+          );
         } catch (err) {
-          showBanner(err.message, true);
+          showError(err.message);
         } finally {
+          hideLoading();
           $("btn-move-folder").disabled = false;
         }
       };
@@ -1137,24 +1269,28 @@
       $("btn-more-active").onclick = async () => {
         if (state.busy || !state.activeCursor) return;
         state.busy = true;
+        showLoading("Loading more active posts...");
         try {
           await fetchPage("active", state.activeCursor);
           renderGrid();
         } catch (err) {
-          showBanner(err.message, true);
+          showError(err.message);
         } finally {
+          hideLoading();
           state.busy = false;
         }
       };
       $("btn-more-archived").onclick = async () => {
         if (state.busy || !state.archivedCursor) return;
         state.busy = true;
+        showLoading("Loading more archived posts...");
         try {
           await fetchPage("archived", state.archivedCursor);
           renderGrid();
         } catch (err) {
-          showBanner(err.message, true);
+          showError(err.message);
         } finally {
+          hideLoading();
           state.busy = false;
         }
       };
@@ -1192,7 +1328,7 @@
           });
           $("session-b64-input").value = "";
           $("session-modal").classList.add("hidden");
-          showBanner("Session updated in Upstash Redis. Refreshing posts...", false);
+          showToast("Session updated. Refreshing posts...");
           await loadInitialPosts();
         } catch (err) {
           $("session-error").textContent = err.message;
@@ -1215,4 +1351,3 @@
   </script>
 </body>
 </html>
-
