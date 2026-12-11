@@ -303,7 +303,7 @@ def test_login_verify_notifies_and_bruteforce_locks_out(monkeypatch, test_settin
         reset_rate_limiter()
         r_ok = client.post("/auth/verify", headers={"X-API-Key": "4321"})
         assert r_ok.status_code == 200
-        assert r_ok.json() == {"ok": True}
+        assert r_ok.json() == {"ok": True, "notified": True}
 
         assert events == ["login_failed", "login_locked", "login_success"]
     finally:

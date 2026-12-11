@@ -48,6 +48,8 @@ def send_login_notification(
     url = (settings.notify_webhook_url or "").strip()
     if not url:
         return False
+    if "://" not in url:
+        url = f"https://{url}"
 
     parsed = urlparse(url)
     if parsed.scheme not in ("http", "https") or not parsed.netloc:
@@ -63,7 +65,11 @@ def send_login_notification(
                 resp = http.post(
                     url,
                     content=body.encode("utf-8"),
-                    headers={"Title": title, "Priority": priority},
+                    headers={
+                        "Title": title,
+                        "Priority": priority,
+                        "Content-Type": "text/plain; charset=utf-8",
+                    },
                 )
             elif host in ("discord.com", "discordapp.com") or host.endswith(
                 (".discord.com", ".discordapp.com")

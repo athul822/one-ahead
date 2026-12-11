@@ -89,3 +89,10 @@ class HealthResponse(BaseModel):
     """Response payload for GET /health."""
 
     ok: bool = True
+
+
+class VerifyResponse(BaseModel):
+    """Response payload for POST /auth/verify."""
+
+    ok: bool = True
+    notified: bool = False

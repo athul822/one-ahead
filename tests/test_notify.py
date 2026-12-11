@@ -37,6 +37,10 @@ def test_notify_formats_ntfy_discord_slack_and_generic(monkeypatch):
     assert "content" in calls[-1]
     assert calls[-1]["headers"]["Title"] == "IG Archive Manager: Login"
 
+    ntfy_no_scheme = Settings(API_KEY="1234", NOTIFY_WEBHOOK_URL="ntfy.sh/my-secret-topic")
+    assert send_login_notification(ntfy_no_scheme, "login_success", "1.2.3.4", "Safari") is True
+    assert calls[-1]["url"] == "https://ntfy.sh/my-secret-topic"
+
     discord = Settings(
         API_KEY="1234",
         NOTIFY_WEBHOOK_URL="https://discord.com/api/webhooks/123/abc",

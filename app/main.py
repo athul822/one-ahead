@@ -27,6 +27,7 @@ from app.models import (
     SessionUpdateResponse,
     UnarchiveRequest,
     UnarchiveResponse,
+    VerifyResponse,
 )
 
 logging.basicConfig(
@@ -78,22 +79,22 @@ def health() -> HealthResponse:
 
 @app.post(
     "/auth/verify",
-    response_model=HealthResponse,
+    response_model=VerifyResponse,
     dependencies=[Depends(verify_api_key)],
 )
 def verify_login(
     request: Request,
     settings: Settings = Depends(get_settings),
-) -> HealthResponse:
+) -> VerifyResponse:
     """Verify passcode/API key for UI login and send a login notification."""
     client_ip, user_agent = extract_client_info(request)
-    send_login_notification(
+    notified = send_login_notification(
         settings,
         event="login_success",
         client_ip=client_ip,
         user_agent=user_agent,
     )
-    return HealthResponse(ok=True)
+    return VerifyResponse(ok=True, notified=notified)
 
 
 @app.get(
