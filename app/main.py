@@ -28,6 +28,7 @@ from app.instagram import (
     list_posts,
     unarchive_batch,
     update_session_b64,
+    update_session_from_cookie,
 )
 from app.models import (
     FolderCreateRequest,
@@ -284,12 +285,21 @@ def update_session(
     payload: SessionUpdateRequest,
     settings: Settings = Depends(get_settings),
 ) -> SessionUpdateResponse:
-    """Validate and persist a fresh IG_SESSION_B64 string to Upstash Redis."""
+    """Validate and persist a fresh session (IG_SESSION_B64 or sessionid cookie) to Upstash Redis."""
+    username: str | None = None
     try:
-        update_session_b64(payload.session_b64, settings)
+        if payload.session_b64 is not None:
+            update_session_b64(payload.session_b64, settings)
+        elif payload.session_cookie is not None:
+            username = update_session_from_cookie(payload.session_cookie, settings) or None
     except UpstashNotConfiguredError as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+    except BatchInProgressError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
             detail=str(exc),
         ) from exc
     except InvalidSessionError as exc:
@@ -302,7 +312,7 @@ def update_session(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail=f"Failed to store session in Upstash Redis: {type(exc).__name__}",
         ) from exc
-    return SessionUpdateResponse(ok=True)
+    return SessionUpdateResponse(ok=True, username=username)
 
 
 @app.get(

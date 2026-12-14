@@ -211,6 +211,41 @@ def test_session_update_endpoint_and_ssrf_thumb_guard(
         )
         assert r_no_upstash.status_code == 400
 
+        r_cookie_no_upstash = client.post(
+            "/session",
+            headers=headers,
+            json={"session_cookie": "1903424587%3Aabcdef1234567890%3A28%3AAYdemoTokenValue"},
+        )
+        assert r_cookie_no_upstash.status_code == 400
+
+        # Empty or ambiguous /session payloads fail validation with 422.
+        assert client.post("/session", headers=headers, json={}).status_code == 422
+        assert (
+            client.post(
+                "/session",
+                headers=headers,
+                json={"session_b64": "abc", "session_cookie": "def"},
+            ).status_code
+            == 422
+        )
+
+        # Valid session_cookie calls update_session_from_cookie and returns username.
+        monkeypatch.setattr(
+            "app.main.update_session_from_cookie",
+            lambda cookie, cfg: "my_personal_account",
+        )
+        r_cookie_ok = client.post(
+            "/session",
+            headers=headers,
+            json={"session_cookie": "1903424587%3Aabcdef1234567890%3A28%3AAYdemoTokenValue"},
+        )
+        assert r_cookie_ok.status_code == 200
+        assert r_cookie_ok.json() == {
+            "ok": True,
+            "storage": "upstash_redis",
+            "username": "my_personal_account",
+        }
+
         # SSRF protection on /media-thumb rejects non-Instagram hosts and HTTP.
         r_ssrf = client.get(
             "/media-thumb?url=http://169.254.169.254/latest/meta-data/",

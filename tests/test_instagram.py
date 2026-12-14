@@ -13,15 +13,18 @@ from instagrapi.utils import InstagramIdCodec
 
 from app.config import Settings
 from app.instagram import (
+    InvalidSessionError,
     InvalidThumbUrlError,
     archive_batch,
     build_client,
     decode_session_b64,
     encode_session_b64,
+    extract_sessionid_from_cookie_input,
     list_posts,
     normalize_post_id,
     unarchive_batch,
     update_session_b64,
+    update_session_from_cookie,
     validate_media_thumb_url,
 )
 from tests.conftest import make_b64_session, make_mock_client
@@ -291,3 +294,105 @@ def test_build_client_applies_proxy(monkeypatch, test_settings: Settings):
 
     created[0].set_proxy.assert_called_once_with("http://user:pass@127.0.0.1:8888")
     created[0].set_settings.assert_called_once_with(session_dict)
+
+
+def test_extract_sessionid_from_cookie_input_variants():
+    sample = "1903424587%3Aabcdef1234567890%3A28%3AAYdemoTokenValue=="
+    assert extract_sessionid_from_cookie_input(sample) == sample
+    assert extract_sessionid_from_cookie_input(f'"{sample}"') == sample
+    assert (
+        extract_sessionid_from_cookie_input(
+            f"Cookie: csrftoken=xyz; sessionid={sample}; ds_user_id=1903424587"
+        )
+        == sample
+    )
+    assert extract_sessionid_from_cookie_input(f"sessionid={sample}") == sample
+    assert (
+        extract_sessionid_from_cookie_input(
+            f'[{{"name":"csrftoken","value":"xyz"}},{{"name":"sessionid","value":"{sample}"}}]'
+        )
+        == sample
+    )
+    assert (
+        extract_sessionid_from_cookie_input(f'{{"cookies":{{"sessionid":"{sample}"}}}}')
+        == sample
+    )
+
+    for bad in [
+        "",
+        "   ",
+        "12345:short",
+        "not_numeric_prefix_long_enough_string_12345",
+        "csrftoken=xyz; ds_user_id=1903424587",
+        '[{"name":"csrftoken","value":"xyz"}]',
+        "{bad json",
+    ]:
+        with pytest.raises(InvalidSessionError):
+            extract_sessionid_from_cookie_input(bad)
+
+
+def test_update_session_from_cookie_preserves_device_and_saves(test_settings: Settings):
+    sample = "1903424587%3Aabcdef1234567890%3A28%3AAYdemoTokenValue"
+    mock_store = MagicMock()
+    mock_store.get_session_b64.return_value = make_b64_session(
+        {
+            "uuids": {"phone_id": "keep-phone"},
+            "device_settings": {"model": "Pixel"},
+            "authorization_data": {"sessionid": "stale-token"},
+            "cookies": {"sessionid": "stale-cookie"},
+        }
+    )
+
+    seen_templates: list[dict] = []
+    mock_ig = make_mock_client()
+    mock_ig.username = "demo_user"
+    new_settings = {
+        "uuids": {"phone_id": "keep-phone"},
+        "cookies": {"ds_user_id": "1903424587", "sessionid": sample},
+    }
+    mock_ig.get_settings.return_value = new_settings
+
+    def factory(template: dict, _cfg: Settings):
+        seen_templates.append(template)
+        return mock_ig
+
+    redis_settings = test_settings.model_copy(
+        update={
+            "upstash_redis_rest_url": "https://example.upstash.io",
+            "upstash_redis_rest_token": "upstash-token",
+        }
+    )
+
+    username = update_session_from_cookie(
+        f"sessionid={sample}",
+        redis_settings,
+        store_factory=lambda _cfg: mock_store,
+        client_factory=factory,
+    )
+
+    assert username == "demo_user"
+    assert seen_templates[0] == {
+        "uuids": {"phone_id": "keep-phone"},
+        "device_settings": {"model": "Pixel"},
+    }
+    mock_ig.login_by_sessionid.assert_called_once_with(sample)
+    mock_store.set_session_b64.assert_called_once()
+    saved_b64 = mock_store.set_session_b64.call_args.args[0]
+    assert decode_session_b64(saved_b64) == new_settings
+
+
+def test_update_session_from_cookie_rejected_does_not_overwrite(test_settings: Settings):
+    sample = "1903424587%3Aabcdef1234567890%3A28%3AAYdemoTokenValue"
+    mock_store = MagicMock()
+    mock_store.get_session_b64.return_value = None
+    mock_ig = make_mock_client()
+    mock_ig.login_by_sessionid.side_effect = LoginRequired("login_required")
+
+    with pytest.raises(InvalidSessionError):
+        update_session_from_cookie(
+            sample,
+            test_settings,
+            store_factory=lambda _cfg: mock_store,
+            client_factory=lambda _t, _cfg: mock_ig,
+        )
+    mock_store.set_session_b64.assert_not_called()

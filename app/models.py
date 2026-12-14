@@ -1,5 +1,5 @@
 from typing import Literal
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 PostStatus = Literal["done", "failed", "invalid_id", "skipped"]
@@ -75,7 +75,20 @@ class PostsResponse(BaseModel):
 class SessionUpdateRequest(BaseModel):
     """Request body for POST /session."""
 
-    session_b64: str = Field(..., min_length=1)
+    session_b64: str | None = Field(default=None)
+    session_cookie: str | None = Field(default=None)
+
+    @model_validator(mode="after")
+    def validate_session_input(self) -> "SessionUpdateRequest":
+        b64 = (self.session_b64 or "").strip()
+        cookie = (self.session_cookie or "").strip()
+        if not b64 and not cookie:
+            raise ValueError("Provide either session_b64 or session_cookie")
+        if b64 and cookie:
+            raise ValueError("Provide only one of session_b64 or session_cookie")
+        self.session_b64 = b64 or None
+        self.session_cookie = cookie or None
+        return self
 
 
 class SessionUpdateResponse(BaseModel):
@@ -83,6 +96,7 @@ class SessionUpdateResponse(BaseModel):
 
     ok: bool = True
     storage: Literal["upstash_redis"] = "upstash_redis"
+    username: str | None = None
 
 
 class HealthResponse(BaseModel):

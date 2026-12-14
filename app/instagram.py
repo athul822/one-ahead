@@ -251,6 +251,106 @@ def save_session_if_needed(
         )
 
 
+_DEVICE_TEMPLATE_KEYS = (
+    "uuids",
+    "device_settings",
+    "user_agent",
+    "country",
+    "country_code",
+    "locale",
+    "timezone_offset",
+    "timezone_name",
+)
+_SESSIONID_PAIR_RE = re.compile(r"(?:^|;\s*)sessionid\s*=", re.IGNORECASE)
+
+
+def extract_sessionid_from_cookie_input(raw: str) -> str:
+    """Extract and validate an Instagram sessionid from a raw value, Cookie header, or JSON."""
+    text = (raw or "").strip()
+    if not text:
+        raise InvalidSessionError("Session cookie input is empty")
+
+    candidate: str | None = None
+    if text[0] in ("{", "["):
+        try:
+            parsed = json.loads(text)
+        except json.JSONDecodeError as exc:
+            raise InvalidSessionError("Cookie JSON is malformed") from exc
+        if isinstance(parsed, list):
+            for item in parsed:
+                if (
+                    isinstance(item, dict)
+                    and str(item.get("name", "")).strip().lower() == "sessionid"
+                ):
+                    val = item.get("value")
+                    if isinstance(val, str) and val.strip():
+                        candidate = val.strip()
+                        break
+        elif isinstance(parsed, dict):
+            if isinstance(parsed.get("sessionid"), str) and parsed["sessionid"].strip():
+                candidate = parsed["sessionid"].strip()
+            elif isinstance(parsed.get("cookies"), dict):
+                val = parsed["cookies"].get("sessionid")
+                if isinstance(val, str) and val.strip():
+                    candidate = val.strip()
+        if not candidate:
+            raise InvalidSessionError("No 'sessionid' cookie found in JSON input")
+    else:
+        header_text = text
+        if header_text.lower().startswith("cookie:"):
+            header_text = header_text.split(":", 1)[1].strip()
+        if ";" in header_text or _SESSIONID_PAIR_RE.search(header_text):
+            for part in header_text.split(";"):
+                segment = part.strip()
+                if "=" not in segment:
+                    continue
+                name, value = segment.split("=", 1)
+                if name.strip().lower() == "sessionid":
+                    candidate = value.strip()
+                    break
+            if candidate is None:
+                raise InvalidSessionError("No 'sessionid' cookie found in cookie string")
+        else:
+            candidate = header_text
+
+    candidate = candidate.strip().strip("\"'")
+    if (
+        len(candidate) <= 30
+        or not re.match(r"^\d+", candidate)
+        or any(ch.isspace() or ch == ";" for ch in candidate)
+    ):
+        raise InvalidSessionError(
+            "Invalid Instagram sessionid cookie (expected the full 'sessionid' value starting with your numeric user ID)"
+        )
+    return candidate
+
+
+def _load_device_template(
+    settings: Settings,
+    store: UpstashSessionStore,
+) -> dict[str, Any]:
+    """Return non-auth device settings from any existing session to preserve device fingerprint."""
+    try:
+        existing, _ = load_session_dict(settings, store_factory=lambda _cfg: store)
+    except InvalidSessionError:
+        return {}
+    return {
+        key: existing[key]
+        for key in _DEVICE_TEMPLATE_KEYS
+        if key in existing
+    }
+
+
+def _build_login_client(device_template: dict[str, Any], settings: Settings) -> Client:
+    """Construct an instagrapi Client seeded with optional device template and proxy."""
+    client = Client()
+    if settings.ig_proxy and settings.ig_proxy.strip():
+        client.set_proxy(settings.ig_proxy.strip())
+    if device_template:
+        client.set_settings(device_template)
+    return client
+
+
 def update_session_b64(
     session_b64: str,
     settings: Settings,
@@ -266,6 +366,60 @@ def update_session_b64(
     store = _make_store(settings, store_factory=store_factory)
     store.set_session_b64(normalized_b64)
     logger.info("Updated stored session in Upstash Redis (len=%d)", len(normalized_b64))
+
+
+def update_session_from_cookie(
+    session_cookie: str,
+    settings: Settings,
+    store_factory: Callable[[Settings], UpstashSessionStore] | None = None,
+    client_factory: Callable[[dict[str, Any], Settings], Client] | None = None,
+) -> str:
+    """Exchange an Instagram sessionid cookie for a full instagrapi session and persist it."""
+    if not settings.has_upstash and store_factory is None:
+        raise UpstashNotConfiguredError(
+            "UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN must be set to update sessions at runtime"
+        )
+    sessionid = extract_sessionid_from_cookie_input(session_cookie)
+
+    if not _BATCH_LOCK.acquire(blocking=False):
+        raise BatchInProgressError("Another Instagram operation is currently running")
+
+    try:
+        store = _make_store(settings, store_factory=store_factory)
+        device_template = _load_device_template(settings, store)
+        factory = client_factory or _build_login_client
+        client = factory(device_template, settings)
+        try:
+            client.login_by_sessionid(sessionid)
+        except AssertionError as exc:
+            raise InvalidSessionError("Invalid Instagram sessionid cookie format") from exc
+        except (ChallengeRequired, ChallengeError, CaptchaChallengeRequired) as exc:
+            raise InvalidSessionError(
+                "Instagram requires a security challenge for this session; verify in browser and try again"
+            ) from exc
+        except SESSION_INVALID_EXCEPTIONS as exc:
+            raise InvalidSessionError(
+                "Instagram rejected this sessionid cookie (expired or invalid)"
+            ) from exc
+        except Exception as exc:
+            raise InvalidSessionError(
+                f"Failed to verify sessionid cookie ({_sanitize_error_message(exc)})"
+            ) from exc
+
+        refreshed = client.get_settings()
+        if not isinstance(refreshed, dict) or not refreshed:
+            raise InvalidSessionError("Instagram client returned empty session settings")
+
+        normalized_b64 = encode_session_b64(refreshed)
+        store.set_session_b64(normalized_b64)
+        username = str(getattr(client, "username", "") or "")
+        logger.info(
+            "Updated stored session from sessionid cookie in Upstash Redis (len=%d)",
+            len(normalized_b64),
+        )
+        return username
+    finally:
+        _BATCH_LOCK.release()
 
 
 def build_client(session_data: dict[str, Any], settings: Settings) -> Client:

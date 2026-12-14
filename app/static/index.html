@@ -1,5 +1,6 @@
 <!doctype html>
 <html lang="en">
+
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -19,7 +20,11 @@
       --red: #ef4444;
       --radius: 14px;
     }
-    * { box-sizing: border-box; }
+
+    * {
+      box-sizing: border-box;
+    }
+
     body {
       margin: 0;
       font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -27,11 +32,18 @@
       color: var(--text);
       min-height: 100vh;
     }
-    button, input, textarea, select {
+
+    button,
+    input,
+    textarea,
+    select {
       font: inherit;
       color: inherit;
     }
-    .hidden { display: none !important; }
+
+    .hidden {
+      display: none !important;
+    }
 
     /* Auth Gate */
     .gate {
@@ -40,6 +52,7 @@
       place-items: center;
       padding: 24px;
     }
+
     .card {
       background: var(--surface);
       border: 1px solid var(--border);
@@ -49,8 +62,19 @@
       max-width: 420px;
       box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
     }
-    .card h1 { margin: 0 0 8px; font-size: 1.35rem; }
-    .card p { margin: 0 0 18px; color: var(--muted); font-size: 0.92rem; line-height: 1.45; }
+
+    .card h1 {
+      margin: 0 0 8px;
+      font-size: 1.35rem;
+    }
+
+    .card p {
+      margin: 0 0 18px;
+      color: var(--muted);
+      font-size: 0.92rem;
+      line-height: 1.45;
+    }
+
     .field {
       width: 100%;
       padding: 11px 13px;
@@ -59,7 +83,11 @@
       background: var(--bg);
       outline: none;
     }
-    .field:focus { border-color: var(--accent); }
+
+    .field:focus {
+      border-color: var(--accent);
+    }
+
     .btn {
       display: inline-flex;
       align-items: center;
@@ -74,25 +102,45 @@
       font-size: 0.88rem;
       transition: background 0.15s, border-color 0.15s, opacity 0.15s;
     }
-    .btn:hover:not(:disabled) { border-color: #475569; background: #222a3f; }
-    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
-    .btn-sm { padding: 6px 10px; font-size: 0.82rem; }
+
+    .btn:hover:not(:disabled) {
+      border-color: #475569;
+      background: #222a3f;
+    }
+
+    .btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .btn-sm {
+      padding: 6px 10px;
+      font-size: 0.82rem;
+    }
+
     .btn-primary {
       background: var(--accent);
       border-color: var(--accent);
       color: #fff;
     }
-    .btn-primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--accent-hover);
+      border-color: var(--accent-hover);
+    }
+
     .btn-green {
       background: rgba(16, 185, 129, 0.16);
       border-color: rgba(16, 185, 129, 0.45);
       color: #6ee7b7;
     }
+
     .btn-amber {
       background: rgba(245, 158, 11, 0.16);
       border-color: rgba(245, 158, 11, 0.45);
       color: #fcd34d;
     }
+
     .btn-danger {
       background: rgba(239, 68, 68, 0.14);
       border-color: rgba(239, 68, 68, 0.45);
@@ -105,6 +153,7 @@
       margin: 0 auto;
       padding: 18px 18px 110px;
     }
+
     .topbar {
       display: flex;
       flex-wrap: wrap;
@@ -113,8 +162,18 @@
       justify-content: space-between;
       margin-bottom: 14px;
     }
-    .brand { display: flex; align-items: center; gap: 10px; }
-    .brand h1 { margin: 0; font-size: 1.25rem; }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 1.25rem;
+    }
+
     .pill-muted {
       font-size: 0.78rem;
       color: var(--muted);
@@ -123,7 +182,12 @@
       padding: 3px 9px;
       border-radius: 999px;
     }
-    .toolbar-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+    .toolbar-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
 
     .filters-row {
       display: flex;
@@ -137,13 +201,20 @@
       border: 1px solid var(--border);
       border-radius: var(--radius);
     }
+
     .filters-left {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       gap: 10px;
     }
-    .tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
     .tab {
       padding: 7px 13px;
       border-radius: 999px;
@@ -154,8 +225,16 @@
       font-weight: 600;
       font-size: 0.86rem;
     }
-    .tab.active { background: var(--accent); color: #fff; }
-    .tab:not(.active):hover { background: var(--surface-2); color: var(--text); }
+
+    .tab.active {
+      background: var(--accent);
+      color: #fff;
+    }
+
+    .tab:not(.active):hover {
+      background: var(--surface-2);
+      color: var(--text);
+    }
 
     .folder-crumb {
       display: inline-flex;
@@ -164,6 +243,7 @@
       padding-right: 10px;
       border-right: 1px solid var(--border);
     }
+
     .folder-crumb-title {
       font-weight: 700;
       font-size: 0.94rem;
@@ -181,6 +261,7 @@
       font-size: 0.88rem;
       border: 1px solid;
     }
+
     .banner-error {
       background: rgba(239, 68, 68, 0.12);
       border-color: rgba(239, 68, 68, 0.45);
@@ -195,6 +276,7 @@
       padding: 14px;
       margin-bottom: 16px;
     }
+
     .drawer textarea {
       width: 100%;
       min-height: 84px;
@@ -208,6 +290,7 @@
       grid-template-columns: repeat(auto-fill, minmax(215px, 1fr));
       gap: 14px;
     }
+
     .folder-card {
       background: linear-gradient(160deg, rgba(99, 102, 241, 0.14), var(--surface));
       border: 2px solid var(--border);
@@ -219,7 +302,12 @@
       transition: transform 0.12s, border-color 0.15s;
       user-select: none;
     }
-    .folder-card:hover { transform: translateY(-2px); border-color: var(--accent); }
+
+    .folder-card:hover {
+      transform: translateY(-2px);
+      border-color: var(--accent);
+    }
+
     .folder-cover {
       aspect-ratio: 1 / 1;
       display: flex;
@@ -231,15 +319,18 @@
       padding: 18px;
       text-align: center;
     }
+
     .folder-icon {
       font-size: 2.6rem;
       line-height: 1;
     }
+
     .folder-title {
       font-weight: 700;
       font-size: 1rem;
       word-break: break-word;
     }
+
     .folder-sub {
       padding: 10px 12px;
       display: flex;
@@ -261,11 +352,17 @@
       transition: transform 0.12s, border-color 0.15s, box-shadow 0.15s;
       user-select: none;
     }
-    .post-card:hover { transform: translateY(-2px); border-color: #475569; }
+
+    .post-card:hover {
+      transform: translateY(-2px);
+      border-color: #475569;
+    }
+
     .post-card.selected {
       border-color: var(--accent);
       box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.25);
     }
+
     .thumb-wrap {
       position: relative;
       aspect-ratio: 1 / 1;
@@ -274,19 +371,23 @@
       place-items: center;
       overflow: hidden;
     }
+
     .thumb-wrap img {
       width: 100%;
       height: 100%;
       object-fit: cover;
       display: block;
     }
+
     .thumb-placeholder {
       color: var(--muted);
       font-size: 0.8rem;
       text-align: center;
       padding: 12px;
     }
-    .badge-top-left, .badge-top-right {
+
+    .badge-top-left,
+    .badge-top-right {
       position: absolute;
       top: 8px;
       padding: 3px 8px;
@@ -295,7 +396,11 @@
       font-weight: 700;
       backdrop-filter: blur(6px);
     }
-    .badge-top-left { left: 8px; }
+
+    .badge-top-left {
+      left: 8px;
+    }
+
     .badge-top-right {
       right: 8px;
       width: 24px;
@@ -307,12 +412,21 @@
       border: 1.5px solid rgba(255, 255, 255, 0.45);
       color: #fff;
     }
+
     .post-card.selected .badge-top-right {
       background: var(--accent);
       border-color: var(--accent);
     }
-    .badge-archived { background: rgba(245, 158, 11, 0.88); color: #111827; }
-    .badge-active { background: rgba(16, 185, 129, 0.88); color: #052e16; }
+
+    .badge-archived {
+      background: rgba(245, 158, 11, 0.88);
+      color: #111827;
+    }
+
+    .badge-active {
+      background: rgba(16, 185, 129, 0.88);
+      color: #052e16;
+    }
 
     .post-meta {
       padding: 10px 12px;
@@ -321,6 +435,7 @@
       gap: 6px;
       flex: 1;
     }
+
     .post-meta-row {
       display: flex;
       justify-content: space-between;
@@ -329,6 +444,7 @@
       font-size: 0.76rem;
       color: var(--muted);
     }
+
     .post-caption {
       font-size: 0.84rem;
       line-height: 1.35;
@@ -339,12 +455,16 @@
       overflow: hidden;
       min-height: 2.25em;
     }
+
     .post-link {
       color: #a5b4fc;
       text-decoration: none;
       font-weight: 600;
     }
-    .post-link:hover { text-decoration: underline; }
+
+    .post-link:hover {
+      text-decoration: underline;
+    }
 
     .select-field {
       padding: 8px 11px;
@@ -396,6 +516,7 @@
       z-index: 60;
       padding: 20px;
     }
+
     .loading-box {
       background: var(--surface);
       border: 1px solid var(--border);
@@ -408,6 +529,7 @@
       font-weight: 600;
       font-size: 0.92rem;
     }
+
     .spinner {
       width: 22px;
       height: 22px;
@@ -417,7 +539,12 @@
       animation: spin 0.75s linear infinite;
       flex-shrink: 0;
     }
-    @keyframes spin { to { transform: rotate(360deg); } }
+
+    @keyframes spin {
+      to {
+        transform: rotate(360deg);
+      }
+    }
 
     .toast {
       position: fixed;
@@ -455,13 +582,16 @@
     }
   </style>
 </head>
+
 <body>
   <!-- Auth Gate -->
   <section id="auth-gate" class="gate">
     <form id="auth-form" class="card">
       <h1>IG Archive Manager</h1>
-      <p>Enter your passcode or <code>API_KEY</code> to list your posts and archive or unarchive items on your account.</p>
-      <input id="api-key-input" class="field" type="password" placeholder="Passcode / API Key" autocomplete="current-password" required />
+      <p>Enter your passcode or <code>API_KEY</code> to list your posts and archive or unarchive items on your account.
+      </p>
+      <input id="api-key-input" class="field" type="password" placeholder="Passcode / API Key"
+        autocomplete="current-password" required />
       <div id="auth-error" class="banner banner-error hidden" style="margin-top:12px;margin-bottom:0;"></div>
       <button id="auth-submit" class="btn btn-primary" type="submit" style="width:100%;margin-top:14px;">Unlock</button>
     </form>
@@ -492,7 +622,8 @@
         <strong>Manual Batch (URLs, shortcodes, or media PKs — one per line or comma-separated)</strong>
         <button id="btn-close-manual" class="btn btn-sm" type="button">Close</button>
       </div>
-      <textarea id="manual-input" class="field" placeholder="https://www.instagram.com/p/Co-UES7P8BW.../&#10;B1LbfVPlwIA"></textarea>
+      <textarea id="manual-input" class="field"
+        placeholder="https://www.instagram.com/p/Co-UES7P8BW.../&#10;B1LbfVPlwIA"></textarea>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
         <button id="btn-manual-unarchive" class="btn btn-green" type="button">Unarchive Entered</button>
         <button id="btn-manual-archive" class="btn btn-amber" type="button">Archive Entered</button>
@@ -570,8 +701,21 @@
   <div id="session-modal" class="modal-backdrop hidden">
     <form id="session-form" class="card" style="max-width:520px;">
       <h1>Update Instagram Session</h1>
-      <p>Run <code>python scripts/export_session.py</code> locally, then paste the <code>IG_SESSION_B64</code> string below (requires Upstash Redis configured).</p>
-      <textarea id="session-b64-input" class="field" rows="4" placeholder="Paste IG_SESSION_B64..." required></textarea>
+      <div id="session-mode-tabs" class="tabs" role="tablist" style="margin-bottom:12px;">
+        <button class="tab active" data-session-mode="cookie" type="button">Session Cookie</button>
+        <button class="tab" data-session-mode="b64" type="button">IG_SESSION_B64</button>
+      </div>
+      <div id="session-pane-cookie">
+        <p style="margin-bottom:10px;">Log into Instagram in your browser, copy the <code>sessionid</code> cookie
+          (DevTools → Application → Cookies) or exported cookies JSON, and paste below (requires Upstash Redis).</p>
+        <textarea id="session-cookie-input" class="field" rows="4"
+          placeholder="Paste sessionid cookie, Cookie header, or exported cookies JSON..."></textarea>
+      </div>
+      <div id="session-pane-b64" class="hidden">
+        <p style="margin-bottom:10px;">Run <code>python scripts/export_session.py</code> locally, then paste the
+          <code>IG_SESSION_B64</code> string below (requires Upstash Redis).</p>
+        <textarea id="session-b64-input" class="field" rows="4" placeholder="Paste IG_SESSION_B64..."></textarea>
+      </div>
       <div id="session-error" class="banner banner-error hidden" style="margin-top:12px;margin-bottom:0;"></div>
       <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px;">
         <button id="btn-cancel-session" class="btn" type="button">Cancel</button>
@@ -644,7 +788,7 @@
           btn.type = "button";
           btn.className = "btn btn-sm btn-primary";
           btn.textContent = "Update Session";
-          btn.onclick = () => $("session-modal").classList.remove("hidden");
+          btn.onclick = () => openSessionModal();
           errorBanner.appendChild(btn);
         }
         errorBanner.classList.remove("hidden");
@@ -1310,31 +1454,61 @@
       $("btn-manual-unarchive").onclick = () => runBatchAction("/unarchive", parseManualIds(), "Unarchive");
       $("btn-manual-archive").onclick = () => runBatchAction("/archive", parseManualIds(), "Archive");
 
-      $("btn-open-session").onclick = () => {
+      let sessionMode = "cookie";
+      function setSessionMode(mode) {
+        sessionMode = mode === "b64" ? "b64" : "cookie";
+        document.querySelectorAll("[data-session-mode]").forEach((btn) => {
+          btn.classList.toggle("active", btn.dataset.sessionMode === sessionMode);
+        });
+        $("session-pane-cookie").classList.toggle("hidden", sessionMode !== "cookie");
+        $("session-pane-b64").classList.toggle("hidden", sessionMode !== "b64");
         $("session-error").classList.add("hidden");
+      }
+
+      function openSessionModal() {
+        $("session-error").classList.add("hidden");
+        setSessionMode(sessionMode);
         $("session-modal").classList.remove("hidden");
-      };
+      }
+
+      document.querySelectorAll("[data-session-mode]").forEach((btn) => {
+        btn.onclick = () => setSessionMode(btn.dataset.sessionMode);
+      });
+
+      $("btn-open-session").onclick = () => openSessionModal();
       $("btn-cancel-session").onclick = () => $("session-modal").classList.add("hidden");
       $("session-form").onsubmit = async (e) => {
         e.preventDefault();
-        const b64 = $("session-b64-input").value.trim();
+        const isCookie = sessionMode === "cookie";
+        const val = $(isCookie ? "session-cookie-input" : "session-b64-input").value.trim();
+        if (!val) {
+          $("session-error").textContent = isCookie
+            ? "Paste your sessionid cookie or exported cookies JSON."
+            : "Paste your IG_SESSION_B64 string.";
+          $("session-error").classList.remove("hidden");
+          return;
+        }
         $("session-error").classList.add("hidden");
         $("btn-save-session").disabled = true;
+        $("btn-save-session").textContent = isCookie ? "Verifying & Saving..." : "Saving...";
         try {
-          await apiFetch("/session", {
+          const res = await apiFetch("/session", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ session_b64: b64 }),
+            body: JSON.stringify(isCookie ? { session_cookie: val } : { session_b64: val }),
           });
+          $("session-cookie-input").value = "";
           $("session-b64-input").value = "";
           $("session-modal").classList.add("hidden");
-          showToast("Session updated. Refreshing posts...");
+          const who = res && res.username ? ` for @${res.username}` : "";
+          showToast(`Session updated${who}. Refreshing posts...`);
           await loadInitialPosts();
         } catch (err) {
           $("session-error").textContent = err.message;
           $("session-error").classList.remove("hidden");
         } finally {
           $("btn-save-session").disabled = false;
+          $("btn-save-session").textContent = "Save Session";
         }
       };
 
@@ -1345,9 +1519,10 @@
             appShell.classList.remove("hidden");
             return loadInitialPosts();
           })
-          .catch(() => {});
+          .catch(() => { });
       }
     })();
   </script>
 </body>
+
 </html>
