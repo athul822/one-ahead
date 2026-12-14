@@ -653,6 +653,21 @@
     </form>
   </section>
 
+  <!-- Post-Login Screen -->
+  <section id="landing-gate" class="gate hidden">
+    <form id="landing-form" class="card">
+      <h1>Workspace</h1>
+      <input id="landing-text-input" class="field" type="text" placeholder="Enter text..." />
+      <button id="landing-submit-btn" class="btn btn-primary" type="submit"
+        style="width:100%;margin-top:12px;">Submit</button>
+      <div style="margin-top:16px;text-align:center;">
+        <a id="go-archive-dashboard" href="#dashboard"
+          style="color:var(--accent);font-weight:600;font-size:0.92rem;text-decoration:none;">Go to Archive Dashboard
+          →</a>
+      </div>
+    </form>
+  </section>
+
   <!-- Main App -->
   <main id="app-shell" class="shell hidden">
     <header class="topbar">
@@ -809,6 +824,7 @@
       const $ = (id) => document.getElementById(id);
       const notFoundGate = $("not-found-gate");
       const authGate = $("auth-gate");
+      const landingGate = $("landing-gate");
       const appShell = $("app-shell");
       const authError = $("auth-error");
       const errorBanner = $("error-banner");
@@ -887,10 +903,26 @@
 
       function showAuthGate() {
         notFoundGate.classList.add("hidden");
+        landingGate.classList.add("hidden");
         appShell.classList.add("hidden");
         authGate.classList.remove("hidden");
         document.title = "IG Archive Manager";
         $("api-key-input").focus();
+      }
+
+      function showLandingScreen() {
+        notFoundGate.classList.add("hidden");
+        authGate.classList.add("hidden");
+        appShell.classList.add("hidden");
+        landingGate.classList.remove("hidden");
+        document.title = "IG Archive Manager";
+      }
+
+      async function openArchiveDashboard() {
+        landingGate.classList.add("hidden");
+        appShell.classList.remove("hidden");
+        document.title = "IG Archive Manager";
+        await loadInitialPosts();
       }
 
       function lockApp(errorMsg = "", showNotFound = false) {
@@ -901,6 +933,7 @@
         state.posts.clear();
         state.selected.clear();
         state.openFolderId = null;
+        landingGate.classList.add("hidden");
         appShell.classList.add("hidden");
         if (showNotFound) {
           lastSecretTap = 0;
@@ -1350,16 +1383,21 @@
           state.apiKey = key;
           await verifySessionLogin(true);
           localStorage.setItem(STORAGE_KEY, key);
-          notFoundGate.classList.add("hidden");
-          authGate.classList.add("hidden");
-          appShell.classList.remove("hidden");
-          document.title = "IG Archive Manager";
-          await loadInitialPosts();
+          showLandingScreen();
         } catch (err) {
           lockApp(err.message, false);
         } finally {
           $("auth-submit").disabled = false;
         }
+      };
+
+      $("landing-form").onsubmit = (e) => {
+        e.preventDefault();
+      };
+
+      $("go-archive-dashboard").onclick = (e) => {
+        e.preventDefault();
+        openArchiveDashboard();
       };
 
       $("btn-signout").onclick = () => lockApp("", true);
@@ -1607,10 +1645,7 @@
         notFoundGate.classList.add("hidden");
         verifySessionLogin(false)
           .then(() => {
-            authGate.classList.add("hidden");
-            appShell.classList.remove("hidden");
-            document.title = "IG Archive Manager";
-            return loadInitialPosts();
+            showLandingScreen();
           })
           .catch(() => {
             lockApp("", true);
