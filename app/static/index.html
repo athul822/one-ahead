@@ -1401,10 +1401,7 @@
           return;
         }
         const url = `https://www.google.com/search?q=${encodeURIComponent(query)}`;
-        const win = window.open(url, "_blank", "noopener,noreferrer");
-        if (!win) {
-          window.location.href = url;
-        }
+        window.location.replace(url);
       };
 
       $("go-archive-dashboard").onclick = async (e) => {
