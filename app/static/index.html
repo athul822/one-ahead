@@ -1394,274 +1394,285 @@
 
       $("landing-form").onsubmit = (e) => {
         e.preventDefault();
+        const input = $("landing-text-input");
+        const query = input.value.trim();
+        if (!query) {
+          input.focus();
+          return;
+        }
+        const url = `https://www.google.com/search?q=${encodeURIComponent(query)}`;
+        const win = window.open(url, "_blank", "noopener,noreferrer");
+        if (!win) {
+          window.location.href = url;
+        }
       };
 
-        $("go-archive-dashboard").onclick = async (e) => {
-          e.preventDefault();
-          if (state.apiKey) {
-            try {
-              await verifySessionLogin(false);
-              await openArchiveDashboard();
-            } catch (_) {
-              showAuthGate();
-            }
-            return;
-          }
-          showAuthGate();
-        };
-
-        $("btn-signout").onclick = () => lockApp("", true);
-        $("btn-refresh").onclick = () => loadInitialPosts();
-
-        $("btn-back-root").onclick = () => {
-          state.openFolderId = null;
-          state.selected.clear();
-          renderGrid();
-        };
-
-        document.querySelectorAll(".tab[data-filter]").forEach((btn) => {
-          btn.onclick = () => {
-            document.querySelectorAll(".tab[data-filter]").forEach((t) => t.classList.remove("active"));
-            btn.classList.add("active");
-            state.filter = btn.dataset.filter;
-            renderGrid();
-          };
-        });
-
-        $("btn-select-visible").onclick = () => {
-          for (const p of visiblePosts()) state.selected.add(p.pk);
-          renderGrid();
-        };
-        $("btn-clear-selection").onclick = () => {
-          state.selected.clear();
-          renderGrid();
-        };
-
-        $("btn-unarchive-selected").onclick = () =>
-          runBatchAction("/unarchive", Array.from(state.selected), "Unarchive");
-        $("btn-archive-selected").onclick = () =>
-          runBatchAction("/archive", Array.from(state.selected), "Archive");
-
-        $("btn-new-folder").onclick = () => {
-          state.editingFolderId = null;
-          $("folder-modal-title").textContent = "New Folder";
-          $("folder-name-input").value = "";
-          $("folder-error").classList.add("hidden");
-          $("folder-modal").classList.remove("hidden");
-          $("folder-name-input").focus();
-        };
-        $("btn-rename-folder").onclick = () => {
-          const current = state.folders.find((f) => f.id === state.openFolderId);
-          if (!current) return;
-          state.editingFolderId = current.id;
-          $("folder-modal-title").textContent = "Rename Folder";
-          $("folder-name-input").value = current.name;
-          $("folder-error").classList.add("hidden");
-          $("folder-modal").classList.remove("hidden");
-          $("folder-name-input").focus();
-        };
-        $("btn-cancel-folder").onclick = () => $("folder-modal").classList.add("hidden");
-        $("folder-form").onsubmit = async (e) => {
-          e.preventDefault();
-          const name = $("folder-name-input").value.trim();
-          if (!name) return;
-          $("folder-error").classList.add("hidden");
-          $("btn-save-folder").disabled = true;
-          try {
-            const isRename = Boolean(state.editingFolderId);
-            const url = isRename
-              ? `/folders/${encodeURIComponent(state.editingFolderId)}`
-              : "/folders";
-            const data = await apiFetch(url, {
-              method: isRename ? "PATCH" : "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ name }),
-            });
-            applyFoldersState(data);
-            $("folder-modal").classList.add("hidden");
-            renderGrid();
-            showToast(isRename ? `Renamed to "${name}".` : `Created folder "${name}".`);
-          } catch (err) {
-            $("folder-error").textContent = err.message;
-            $("folder-error").classList.remove("hidden");
-          } finally {
-            $("btn-save-folder").disabled = false;
-          }
-        };
-
-        $("btn-delete-folder").onclick = async () => {
-          const current = state.folders.find((f) => f.id === state.openFolderId);
-          if (!current || !confirm(`Delete folder "${current.name}"? Posts stay on Instagram.`)) return;
-          showLoading("Deleting folder...");
-          try {
-            const data = await apiFetch(`/folders/${encodeURIComponent(current.id)}`, {
-              method: "DELETE",
-            });
-            state.openFolderId = null;
-            applyFoldersState(data);
-            renderGrid();
-            showToast(`Deleted "${current.name}".`);
-          } catch (err) {
-            showError(err.message);
-          } finally {
-            hideLoading();
-          }
-        };
-
-        $("btn-move-folder").onclick = async () => {
-          const ids = Array.from(state.selected);
-          if (!ids.length) return;
-          if (state.folders.length === 0) {
-            showToast("Create a folder first using '+ New Folder'.");
-            return;
-          }
-          const targetId = $("move-folder-select").value || null;
-          if (targetId === null && !state.openFolderId) return;
-
-          const meta = ids
-            .map((pk) => state.posts.get(pk) || state.postsMeta[pk])
-            .filter(Boolean);
-          $("btn-move-folder").disabled = true;
-          showLoading("Moving posts...");
-          try {
-            const data = await apiFetch("/folders/move", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                folder_id: targetId,
-                post_ids: ids,
-                posts_meta: meta,
-              }),
-            });
-            applyFoldersState(data);
-            state.selected.clear();
-            renderGrid();
-            showToast(
-              targetId
-                ? `Moved ${ids.length} post(s) to "${folderNameById(targetId)}".`
-                : `Removed ${ids.length} post(s) from folder.`
-            );
-          } catch (err) {
-            showError(err.message);
-          } finally {
-            hideLoading();
-            $("btn-move-folder").disabled = false;
-          }
-        };
-
-        $("btn-more-active").onclick = async () => {
-          if (state.busy || !state.activeCursor) return;
-          state.busy = true;
-          showLoading("Loading more active posts...");
-          try {
-            await fetchPage("active", state.activeCursor);
-            renderGrid();
-          } catch (err) {
-            showError(err.message);
-          } finally {
-            hideLoading();
-            state.busy = false;
-          }
-        };
-        $("btn-more-archived").onclick = async () => {
-          if (state.busy || !state.archivedCursor) return;
-          state.busy = true;
-          showLoading("Loading more archived posts...");
-          try {
-            await fetchPage("archived", state.archivedCursor);
-            renderGrid();
-          } catch (err) {
-            showError(err.message);
-          } finally {
-            hideLoading();
-            state.busy = false;
-          }
-        };
-
-        $("btn-toggle-manual").onclick = () => $("manual-drawer").classList.toggle("hidden");
-        $("btn-close-manual").onclick = () => $("manual-drawer").classList.add("hidden");
-        function parseManualIds() {
-          return Array.from(
-            new Set(
-              $("manual-input")
-                .value.split(/[\s,]+/)
-                .map((s) => s.trim())
-                .filter(Boolean)
-            )
-          );
-        }
-        $("btn-manual-unarchive").onclick = () => runBatchAction("/unarchive", parseManualIds(), "Unarchive");
-        $("btn-manual-archive").onclick = () => runBatchAction("/archive", parseManualIds(), "Archive");
-
-        let sessionMode = "cookie";
-        function setSessionMode(mode) {
-          sessionMode = mode === "b64" ? "b64" : "cookie";
-          document.querySelectorAll("[data-session-mode]").forEach((btn) => {
-            btn.classList.toggle("active", btn.dataset.sessionMode === sessionMode);
-          });
-          $("session-pane-cookie").classList.toggle("hidden", sessionMode !== "cookie");
-          $("session-pane-b64").classList.toggle("hidden", sessionMode !== "b64");
-          $("session-error").classList.add("hidden");
-        }
-
-        function openSessionModal() {
-          $("session-error").classList.add("hidden");
-          setSessionMode(sessionMode);
-          $("session-modal").classList.remove("hidden");
-        }
-
-        document.querySelectorAll("[data-session-mode]").forEach((btn) => {
-          btn.onclick = () => setSessionMode(btn.dataset.sessionMode);
-        });
-
-        $("btn-open-session").onclick = () => openSessionModal();
-        $("btn-cancel-session").onclick = () => $("session-modal").classList.add("hidden");
-        $("session-form").onsubmit = async (e) => {
-          e.preventDefault();
-          const isCookie = sessionMode === "cookie";
-          const val = $(isCookie ? "session-cookie-input" : "session-b64-input").value.trim();
-          if (!val) {
-            $("session-error").textContent = isCookie
-              ? "Paste your sessionid cookie or exported cookies JSON."
-              : "Paste your IG_SESSION_B64 string.";
-            $("session-error").classList.remove("hidden");
-            return;
-          }
-          $("session-error").classList.add("hidden");
-          $("btn-save-session").disabled = true;
-          $("btn-save-session").textContent = isCookie ? "Verifying & Saving..." : "Saving...";
-          try {
-            const res = await apiFetch("/session", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify(isCookie ? { session_cookie: val } : { session_b64: val }),
-            });
-            $("session-cookie-input").value = "";
-            $("session-b64-input").value = "";
-            $("session-modal").classList.add("hidden");
-            const who = res && res.username ? ` for @${res.username}` : "";
-            showToast(`Session updated${who}. Refreshing posts...`);
-            await loadInitialPosts();
-          } catch (err) {
-            $("session-error").textContent = err.message;
-            $("session-error").classList.remove("hidden");
-          } finally {
-            $("btn-save-session").disabled = false;
-            $("btn-save-session").textContent = "Save Session";
-          }
-        };
-
+      $("go-archive-dashboard").onclick = async (e) => {
+        e.preventDefault();
         if (state.apiKey) {
-          notFoundGate.classList.add("hidden");
-          verifySessionLogin(false)
-            .then(() => {
-              return openArchiveDashboard();
-            })
-            .catch(() => {
-              lockApp("", true);
-            });
+          try {
+            await verifySessionLogin(false);
+            await openArchiveDashboard();
+          } catch (_) {
+            showAuthGate();
+          }
+          return;
         }
-      }) ();
+        showAuthGate();
+      };
+
+      $("btn-signout").onclick = () => lockApp("", true);
+      $("btn-refresh").onclick = () => loadInitialPosts();
+
+      $("btn-back-root").onclick = () => {
+        state.openFolderId = null;
+        state.selected.clear();
+        renderGrid();
+      };
+
+      document.querySelectorAll(".tab[data-filter]").forEach((btn) => {
+        btn.onclick = () => {
+          document.querySelectorAll(".tab[data-filter]").forEach((t) => t.classList.remove("active"));
+          btn.classList.add("active");
+          state.filter = btn.dataset.filter;
+          renderGrid();
+        };
+      });
+
+      $("btn-select-visible").onclick = () => {
+        for (const p of visiblePosts()) state.selected.add(p.pk);
+        renderGrid();
+      };
+      $("btn-clear-selection").onclick = () => {
+        state.selected.clear();
+        renderGrid();
+      };
+
+      $("btn-unarchive-selected").onclick = () =>
+        runBatchAction("/unarchive", Array.from(state.selected), "Unarchive");
+      $("btn-archive-selected").onclick = () =>
+        runBatchAction("/archive", Array.from(state.selected), "Archive");
+
+      $("btn-new-folder").onclick = () => {
+        state.editingFolderId = null;
+        $("folder-modal-title").textContent = "New Folder";
+        $("folder-name-input").value = "";
+        $("folder-error").classList.add("hidden");
+        $("folder-modal").classList.remove("hidden");
+        $("folder-name-input").focus();
+      };
+      $("btn-rename-folder").onclick = () => {
+        const current = state.folders.find((f) => f.id === state.openFolderId);
+        if (!current) return;
+        state.editingFolderId = current.id;
+        $("folder-modal-title").textContent = "Rename Folder";
+        $("folder-name-input").value = current.name;
+        $("folder-error").classList.add("hidden");
+        $("folder-modal").classList.remove("hidden");
+        $("folder-name-input").focus();
+      };
+      $("btn-cancel-folder").onclick = () => $("folder-modal").classList.add("hidden");
+      $("folder-form").onsubmit = async (e) => {
+        e.preventDefault();
+        const name = $("folder-name-input").value.trim();
+        if (!name) return;
+        $("folder-error").classList.add("hidden");
+        $("btn-save-folder").disabled = true;
+        try {
+          const isRename = Boolean(state.editingFolderId);
+          const url = isRename
+            ? `/folders/${encodeURIComponent(state.editingFolderId)}`
+            : "/folders";
+          const data = await apiFetch(url, {
+            method: isRename ? "PATCH" : "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ name }),
+          });
+          applyFoldersState(data);
+          $("folder-modal").classList.add("hidden");
+          renderGrid();
+          showToast(isRename ? `Renamed to "${name}".` : `Created folder "${name}".`);
+        } catch (err) {
+          $("folder-error").textContent = err.message;
+          $("folder-error").classList.remove("hidden");
+        } finally {
+          $("btn-save-folder").disabled = false;
+        }
+      };
+
+      $("btn-delete-folder").onclick = async () => {
+        const current = state.folders.find((f) => f.id === state.openFolderId);
+        if (!current || !confirm(`Delete folder "${current.name}"? Posts stay on Instagram.`)) return;
+        showLoading("Deleting folder...");
+        try {
+          const data = await apiFetch(`/folders/${encodeURIComponent(current.id)}`, {
+            method: "DELETE",
+          });
+          state.openFolderId = null;
+          applyFoldersState(data);
+          renderGrid();
+          showToast(`Deleted "${current.name}".`);
+        } catch (err) {
+          showError(err.message);
+        } finally {
+          hideLoading();
+        }
+      };
+
+      $("btn-move-folder").onclick = async () => {
+        const ids = Array.from(state.selected);
+        if (!ids.length) return;
+        if (state.folders.length === 0) {
+          showToast("Create a folder first using '+ New Folder'.");
+          return;
+        }
+        const targetId = $("move-folder-select").value || null;
+        if (targetId === null && !state.openFolderId) return;
+
+        const meta = ids
+          .map((pk) => state.posts.get(pk) || state.postsMeta[pk])
+          .filter(Boolean);
+        $("btn-move-folder").disabled = true;
+        showLoading("Moving posts...");
+        try {
+          const data = await apiFetch("/folders/move", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              folder_id: targetId,
+              post_ids: ids,
+              posts_meta: meta,
+            }),
+          });
+          applyFoldersState(data);
+          state.selected.clear();
+          renderGrid();
+          showToast(
+            targetId
+              ? `Moved ${ids.length} post(s) to "${folderNameById(targetId)}".`
+              : `Removed ${ids.length} post(s) from folder.`
+          );
+        } catch (err) {
+          showError(err.message);
+        } finally {
+          hideLoading();
+          $("btn-move-folder").disabled = false;
+        }
+      };
+
+      $("btn-more-active").onclick = async () => {
+        if (state.busy || !state.activeCursor) return;
+        state.busy = true;
+        showLoading("Loading more active posts...");
+        try {
+          await fetchPage("active", state.activeCursor);
+          renderGrid();
+        } catch (err) {
+          showError(err.message);
+        } finally {
+          hideLoading();
+          state.busy = false;
+        }
+      };
+      $("btn-more-archived").onclick = async () => {
+        if (state.busy || !state.archivedCursor) return;
+        state.busy = true;
+        showLoading("Loading more archived posts...");
+        try {
+          await fetchPage("archived", state.archivedCursor);
+          renderGrid();
+        } catch (err) {
+          showError(err.message);
+        } finally {
+          hideLoading();
+          state.busy = false;
+        }
+      };
+
+      $("btn-toggle-manual").onclick = () => $("manual-drawer").classList.toggle("hidden");
+      $("btn-close-manual").onclick = () => $("manual-drawer").classList.add("hidden");
+      function parseManualIds() {
+        return Array.from(
+          new Set(
+            $("manual-input")
+              .value.split(/[\s,]+/)
+              .map((s) => s.trim())
+              .filter(Boolean)
+          )
+        );
+      }
+      $("btn-manual-unarchive").onclick = () => runBatchAction("/unarchive", parseManualIds(), "Unarchive");
+      $("btn-manual-archive").onclick = () => runBatchAction("/archive", parseManualIds(), "Archive");
+
+      let sessionMode = "cookie";
+      function setSessionMode(mode) {
+        sessionMode = mode === "b64" ? "b64" : "cookie";
+        document.querySelectorAll("[data-session-mode]").forEach((btn) => {
+          btn.classList.toggle("active", btn.dataset.sessionMode === sessionMode);
+        });
+        $("session-pane-cookie").classList.toggle("hidden", sessionMode !== "cookie");
+        $("session-pane-b64").classList.toggle("hidden", sessionMode !== "b64");
+        $("session-error").classList.add("hidden");
+      }
+
+      function openSessionModal() {
+        $("session-error").classList.add("hidden");
+        setSessionMode(sessionMode);
+        $("session-modal").classList.remove("hidden");
+      }
+
+      document.querySelectorAll("[data-session-mode]").forEach((btn) => {
+        btn.onclick = () => setSessionMode(btn.dataset.sessionMode);
+      });
+
+      $("btn-open-session").onclick = () => openSessionModal();
+      $("btn-cancel-session").onclick = () => $("session-modal").classList.add("hidden");
+      $("session-form").onsubmit = async (e) => {
+        e.preventDefault();
+        const isCookie = sessionMode === "cookie";
+        const val = $(isCookie ? "session-cookie-input" : "session-b64-input").value.trim();
+        if (!val) {
+          $("session-error").textContent = isCookie
+            ? "Paste your sessionid cookie or exported cookies JSON."
+            : "Paste your IG_SESSION_B64 string.";
+          $("session-error").classList.remove("hidden");
+          return;
+        }
+        $("session-error").classList.add("hidden");
+        $("btn-save-session").disabled = true;
+        $("btn-save-session").textContent = isCookie ? "Verifying & Saving..." : "Saving...";
+        try {
+          const res = await apiFetch("/session", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(isCookie ? { session_cookie: val } : { session_b64: val }),
+          });
+          $("session-cookie-input").value = "";
+          $("session-b64-input").value = "";
+          $("session-modal").classList.add("hidden");
+          const who = res && res.username ? ` for @${res.username}` : "";
+          showToast(`Session updated${who}. Refreshing posts...`);
+          await loadInitialPosts();
+        } catch (err) {
+          $("session-error").textContent = err.message;
+          $("session-error").classList.remove("hidden");
+        } finally {
+          $("btn-save-session").disabled = false;
+          $("btn-save-session").textContent = "Save Session";
+        }
+      };
+
+      if (state.apiKey) {
+        notFoundGate.classList.add("hidden");
+        verifySessionLogin(false)
+          .then(() => {
+            return openArchiveDashboard();
+          })
+          .catch(() => {
+            lockApp("", true);
+          });
+      }
+    })();
   </script>
 </body>
 
