@@ -232,7 +232,7 @@ def _enqueue_qstash_steps(
                 step_gap = random.uniform(settings.min_delay, settings.max_delay)
                 cumulative_delay += max(step_gap, 1.0)
             headers: dict[str, str] = {
-                "Authorization": f"Bearer {settings.qstash_token}",
+                "Authorization": f"Bearer {(settings.qstash_token or '').strip()}",
                 "Content-Type": "application/json",
                 "Upstash-Retries": "2",
             }
@@ -242,6 +242,12 @@ def _enqueue_qstash_steps(
             if delay_sec > 0:
                 headers["Upstash-Delay"] = f"{delay_sec}s"
             resp = http.post(qstash_endpoint, headers=headers, json={"post_id": pk})
+            if resp.is_error:
+                logger.error(
+                    "QStash publish failed (%s): %s",
+                    resp.status_code,
+                    resp.text[:300],
+                )
             resp.raise_for_status()
 
 
