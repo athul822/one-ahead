@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { apiFetch, AuthLockError, clearThumbnailCache } from "./api";
+import { AlphabetSettingsModal } from "./components/AlphabetSettingsModal";
 import { AuthGate } from "./components/AuthGate";
 import { Dashboard } from "./components/Dashboard";
 import { FolderModal } from "./components/FolderModal";
@@ -36,6 +37,8 @@ export function App() {
   const [folders, setFolders] = useState<Folder[]>([]);
   const [assignments, setAssignments] = useState<Record<string, string>>({});
   const [postsMeta, setPostsMeta] = useState<Record<string, MediaItem>>({});
+  const [folderOrders, setFolderOrders] = useState<Record<string, string[]>>({});
+  const [alphabetFolderIds, setAlphabetFolderIds] = useState<string[]>([]);
   const [postsMap, setPostsMap] = useState<Map<string, MediaItem>>(
     () => new Map()
   );
@@ -54,6 +57,7 @@ export function App() {
 
   const [folderModalOpen, setFolderModalOpen] = useState<boolean>(false);
   const [editingFolderId, setEditingFolderId] = useState<string | null>(null);
+  const [alphabetModalOpen, setAlphabetModalOpen] = useState<boolean>(false);
   const [sessionModalOpen, setSessionModalOpen] = useState<boolean>(false);
 
   useEffect(() => {
@@ -91,6 +95,7 @@ export function App() {
       setSelected(new Set());
       setOpenFolderId(null);
       setFolderModalOpen(false);
+      setAlphabetModalOpen(false);
       setSessionModalOpen(false);
       if (showNotFound) {
         setAuthError("");
@@ -132,6 +137,8 @@ export function App() {
     setFolders(nextFolders);
     setAssignments(data.assignments || {});
     setPostsMeta(data.posts_meta || {});
+    setFolderOrders(data.folder_orders || {});
+    setAlphabetFolderIds(data.alphabet_folder_ids || []);
     setOpenFolderId((prev) =>
       prev && !nextFolders.some((f) => f.id === prev) ? null : prev
     );
@@ -282,9 +289,23 @@ export function App() {
       if (filter === "archived") return p.archived;
       return true;
     });
-    list.sort((a, b) => (b.taken_at || "").localeCompare(a.taken_at || ""));
+    if (openFolderId) {
+      const orderArr = folderOrders[openFolderId] || [];
+      const orderIndex = new Map<string, number>();
+      orderArr.forEach((pk, idx) => orderIndex.set(pk, idx));
+      list.sort((a, b) => {
+        const ia = orderIndex.get(a.pk);
+        const ib = orderIndex.get(b.pk);
+        if (ia !== undefined && ib !== undefined) return ia - ib;
+        if (ia !== undefined) return -1;
+        if (ib !== undefined) return 1;
+        return (b.taken_at || "").localeCompare(a.taken_at || "");
+      });
+    } else {
+      list.sort((a, b) => (b.taken_at || "").localeCompare(a.taken_at || ""));
+    }
     return list;
-  }, [openFolderId, assignments, postsMeta, postsMap, filter]);
+  }, [openFolderId, assignments, postsMeta, postsMap, folderOrders, filter]);
 
   const allPostsCount = useMemo(() => {
     let active = 0;
@@ -513,6 +534,39 @@ export function App() {
     }
   };
 
+  const handleReorderFolder = async (folderId: string, orderedPks: string[]) => {
+    setFolderOrders((prev) => ({ ...prev, [folderId]: orderedPks }));
+    try {
+      const data = await request<FoldersState>(
+        `/folders/${encodeURIComponent(folderId)}/order`,
+        undefined,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ post_ids: orderedPks }),
+        }
+      );
+      applyFoldersState(data);
+    } catch (err) {
+      if (!(err instanceof AuthLockError)) {
+        showError(
+          err instanceof Error ? err.message : "Failed to save post order."
+        );
+      }
+    }
+  };
+
+  const handleSaveAlphabetSettings = async (folderIds: string[]) => {
+    const data = await request<FoldersState>("/settings/alphabet", undefined, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ alphabet_folder_ids: folderIds }),
+    });
+    applyFoldersState(data);
+    setAlphabetModalOpen(false);
+    showToast(`Saved ${folderIds.length} alphabet folder slot(s).`);
+  };
+
   const handleSaveSession = async (mode: SessionMode, val: string) => {
     const res = await request<SessionUpdateResponse>("/session", undefined, {
       method: "POST",
@@ -538,7 +592,10 @@ export function App() {
       )}
 
       {screen === "landing" && (
-        <LandingGate onGoToDashboard={handleGoToDashboardFromLanding} />
+        <LandingGate
+          apiKey={apiKey}
+          onGoToDashboard={handleGoToDashboardFromLanding}
+        />
       )}
 
       {screen === "auth" && (
@@ -550,6 +607,7 @@ export function App() {
           apiKey={apiKey}
           folders={folders}
           assignments={assignments}
+          alphabetFolderIds={alphabetFolderIds}
           openFolderId={openFolderId}
           filter={filter}
           allPostsCount={allPostsCount}
@@ -575,6 +633,8 @@ export function App() {
             setFolderModalOpen(true);
           }}
           onDeleteFolder={handleDeleteFolder}
+          onOpenAlphabetSettings={() => setAlphabetModalOpen(true)}
+          onReorderFolder={handleReorderFolder}
           onRefresh={() => loadInitialPosts()}
           onOpenSession={() => setSessionModalOpen(true)}
           onLock={() => lockApp("", true)}
@@ -606,6 +666,14 @@ export function App() {
         isRename={Boolean(editingFolderId)}
         onClose={() => setFolderModalOpen(false)}
         onSave={handleSaveFolder}
+      />
+
+      <AlphabetSettingsModal
+        open={alphabetModalOpen}
+        folders={folders}
+        alphabetFolderIds={alphabetFolderIds}
+        onClose={() => setAlphabetModalOpen(false)}
+        onSave={handleSaveAlphabetSettings}
       />
 
       <SessionModal

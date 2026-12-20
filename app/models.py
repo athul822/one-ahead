@@ -156,10 +156,63 @@ class FolderMoveRequest(BaseModel):
         return cleaned
 
 
+class FolderOrderRequest(BaseModel):
+    """Request body for PATCH /folders/{folder_id}/order."""
+
+    post_ids: list[str] = Field(default_factory=list, max_length=200)
+
+    @field_validator("post_ids")
+    @classmethod
+    def validate_order_pks(cls, value: list[str]) -> list[str]:
+        cleaned: list[str] = []
+        seen: set[str] = set()
+        for item in value:
+            s = item.strip()
+            if s and s not in seen:
+                seen.add(s)
+                cleaned.append(s)
+        return cleaned
+
+
+class AlphabetSettingsRequest(BaseModel):
+    """Request body for PUT /settings/alphabet."""
+
+    alphabet_folder_ids: list[str] = Field(default_factory=list, max_length=15)
+
+    @field_validator("alphabet_folder_ids")
+    @classmethod
+    def validate_folder_ids(cls, value: list[str]) -> list[str]:
+        cleaned: list[str] = []
+        seen: set[str] = set()
+        for item in value:
+            s = item.strip()
+            if s and s not in seen:
+                seen.add(s)
+                cleaned.append(s)
+        return cleaned[:15]
+
+
+class WordUnarchiveRequest(BaseModel):
+    """Request body for POST /unarchive/word."""
+
+    word: str = Field(..., min_length=1, max_length=200)
+
+
+class WordUnarchiveResponse(BaseModel):
+    """Response payload for POST /unarchive/word."""
+
+    ok: bool = True
+    accepted: bool = True
+    normalized_word: str
+    queued_count: int
+
+
 class FoldersState(BaseModel):
     """Persisted folder definitions, post->folder assignments, and cached metadata."""
 
     folders: list[Folder] = Field(default_factory=list)
     assignments: dict[str, str] = Field(default_factory=dict)
     posts_meta: dict[str, MediaItem] = Field(default_factory=dict)
+    folder_orders: dict[str, list[str]] = Field(default_factory=dict)
+    alphabet_folder_ids: list[str] = Field(default_factory=list)
     persistent: bool = False

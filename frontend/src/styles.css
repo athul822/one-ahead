@@ -618,3 +618,74 @@ select {
   border: 1px dashed var(--border);
   border-radius: var(--radius);
 }
+
+/* Drag-and-arrange & Alphabet Settings */
+.badge-letter {
+  position: absolute;
+  bottom: 8px;
+  left: 8px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  background: rgba(99, 102, 241, 0.92);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+}
+
+.post-card.reorderable {
+  cursor: grab;
+}
+
+.post-card.dragging {
+  opacity: 0.45;
+  border-color: var(--accent);
+}
+
+.reorder-controls {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+  justify-content: flex-end;
+}
+
+.folder-slot-pill {
+  margin-top: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: rgba(99, 102, 241, 0.2);
+  color: #c7d2fe;
+  border: 1px solid rgba(99, 102, 241, 0.45);
+}
+
+.alphabet-modal-card {
+  max-width: 520px;
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.alphabet-slots-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+  max-height: 50vh;
+  padding-right: 4px;
+}
+
+.alphabet-slot-row {
+  display: grid;
+  grid-template-columns: 84px 1fr;
+  gap: 10px;
+  align-items: center;
+}
+
+.alphabet-slot-label {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--muted);
+}

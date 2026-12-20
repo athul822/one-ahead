@@ -378,3 +378,70 @@ def test_folder_routes_require_auth_and_manage_posts(test_settings: Settings):
         assert r_del.json()["folders"] == []
     finally:
         app.dependency_overrides.clear()
+
+
+def test_word_unarchive_and_alphabet_routes(monkeypatch, test_settings: Settings):
+    mock_ig = make_mock_client()
+    monkeypatch.setattr("app.instagram.build_client", lambda s, cfg: mock_ig)
+    monkeypatch.setattr("app.instagram.time.sleep", lambda _s: None)
+
+    client = _client_with_settings(test_settings)
+    headers = {"X-API-Key": test_settings.api_key}
+    try:
+        assert client.post("/unarchive/word", json={"word": "hi"}).status_code == 401
+        assert (
+            client.put("/settings/alphabet", json={"alphabet_folder_ids": []}).status_code
+            == 401
+        )
+
+        f1 = client.post("/folders", headers=headers, json={"name": "Alpha 1"}).json()[
+            "folders"
+        ][0]["id"]
+        f2 = client.post("/folders", headers=headers, json={"name": "Alpha 2"}).json()[
+            "folders"
+        ][1]["id"]
+
+        client.post(
+            "/folders/move",
+            headers=headers,
+            json={"folder_id": f1, "post_ids": ["1001", "1002"], "posts_meta": []},
+        )
+        client.post(
+            "/folders/move",
+            headers=headers,
+            json={"folder_id": f2, "post_ids": ["2001"], "posts_meta": []},
+        )
+
+        r_order = client.patch(
+            f"/folders/{f1}/order",
+            headers=headers,
+            json={"post_ids": ["1002", "1001"]},
+        )
+        assert r_order.status_code == 200
+        assert r_order.json()["folder_orders"][f1] == ["1002", "1001"]
+
+        r_cfg = client.put(
+            "/settings/alphabet",
+            headers=headers,
+            json={"alphabet_folder_ids": [f1, f2]},
+        )
+        assert r_cfg.status_code == 200
+        assert r_cfg.json()["alphabet_folder_ids"] == [f1, f2]
+
+        # "b a" -> normalized "BA": pos 0 ('B' -> idx 1 in f1 = 1001), pos 1 ('A' -> idx 0 in f2 = 2001)
+        r_word = client.post(
+            "/unarchive/word",
+            headers=headers,
+            json={"word": "b a"},
+        )
+        assert r_word.status_code == 202
+        body = r_word.json()
+        assert body["ok"] is True
+        assert body["accepted"] is True
+        assert body["normalized_word"] == "BA"
+        assert body["queued_count"] == 2
+        assert mock_ig.media_archive.call_count == 2
+        called_ids = [c.args[0] for c in mock_ig.media_archive.call_args_list]
+        assert called_ids == ["1001_42", "2001_42"]
+    finally:
+        app.dependency_overrides.clear()

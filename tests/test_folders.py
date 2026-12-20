@@ -8,8 +8,12 @@ from app.folders import (
     delete_folder,
     get_folders_state,
     move_posts_to_folder,
+    normalize_search_word,
     rename_folder,
+    reorder_folder_posts,
+    resolve_word_post_ids,
     sync_folder_archive_status,
+    update_alphabet_folders,
 )
 from app.models import MediaItem
 
@@ -102,4 +106,41 @@ def test_folder_upstash_persistence(test_settings: Settings):
     assert reloaded.persistent is True
     assert reloaded.assignments == {"999": fid}
     assert reloaded.posts_meta["999"].code == "code_999"
+
+
+def test_reorder_alphabet_settings_and_word_resolution(test_settings: Settings):
+    assert normalize_search_word("ma gic 123!") == "MAGIC"
+    assert normalize_search_word("abcdefghijklmnopqrs") == "ABCDEFGHIJKLMNO"
+
+    s1 = create_folder("Slot 1", test_settings)
+    s2 = create_folder("Slot 2", test_settings)
+    s3 = create_folder("Non-Alphabet", test_settings)
+    f1, f2, f3 = s1.folders[0].id, s2.folders[1].id, s3.folders[2].id
+
+    # Folder 1 has 3 posts: A, B, C -> initially 101, 102, 103
+    move_posts_to_folder(f1, ["101", "102", "103"], [], test_settings)
+    # Reorder Folder 1 so index 0 (A) is 103, index 1 (B) is 101, index 2 (C) is 102
+    reordered = reorder_folder_posts(f1, ["103", "101", "102"], test_settings)
+    assert reordered.folder_orders[f1] == ["103", "101", "102"]
+
+    # Folder 2 has 2 posts: A=201, B=202
+    move_posts_to_folder(f2, ["201", "202"], [], test_settings)
+
+    # Configure alphabet folders (f1 -> letter 1, f2 -> letter 2; f3 left unassigned)
+    configured = update_alphabet_folders([f1, f2], test_settings)
+    assert configured.alphabet_folder_ids == [f1, f2]
+
+    # Word "ca b" -> "CAB":
+    # pos 0 ('C' -> index 2 in f1) = "102"
+    # pos 1 ('A' -> index 0 in f2) = "201"
+    # pos 2 ('B' -> no 3rd folder configured) -> skipped
+    norm, pks = resolve_word_post_ids("c a b!", test_settings)
+    assert norm == "CAB"
+    assert pks == ["102", "201"]
+
+    # Deleting f1 cleans up folder_orders and alphabet_folder_ids
+    after_del = delete_folder(f1, test_settings)
+    assert f1 not in after_del.folder_orders
+    assert after_del.alphabet_folder_ids == [f2]
+
 

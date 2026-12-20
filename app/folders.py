@@ -1,5 +1,6 @@
 import json
 import logging
+import re
 import threading
 import uuid
 from datetime import datetime, timezone
@@ -189,6 +190,10 @@ def delete_folder(
         for pk in removed_pks:
             state.assignments.pop(pk, None)
             state.posts_meta.pop(pk, None)
+        state.folder_orders.pop(folder_id, None)
+        state.alphabet_folder_ids = [
+            fid for fid in state.alphabet_folder_ids if fid != folder_id
+        ]
         return _save_state_unlocked(state, store)
 
 
@@ -208,14 +213,118 @@ def move_posts_to_folder(
 
         meta_by_pk = {m.pk: _trim_media_meta(m) for m in posts_meta}
         for pk in post_ids:
+            old_fid = state.assignments.get(pk)
+            if old_fid and old_fid != folder_id and old_fid in state.folder_orders:
+                state.folder_orders[old_fid] = [
+                    item for item in state.folder_orders[old_fid] if item != pk
+                ]
             if folder_id is None:
                 state.assignments.pop(pk, None)
                 state.posts_meta.pop(pk, None)
             else:
                 state.assignments[pk] = folder_id
+                order_list = state.folder_orders.setdefault(folder_id, [])
+                if pk not in order_list:
+                    order_list.append(pk)
                 if pk in meta_by_pk:
                     state.posts_meta[pk] = meta_by_pk[pk]
         return _save_state_unlocked(state, store)
+
+
+def _ordered_pks_for_folder(state: FoldersState, folder_id: str) -> list[str]:
+    """Return all post PKs assigned to folder_id in their persisted order."""
+    assigned_set = {pk for pk, fid in state.assignments.items() if fid == folder_id}
+    ordered: list[str] = []
+    seen: set[str] = set()
+    for pk in state.folder_orders.get(folder_id, []):
+        if pk in assigned_set and pk not in seen:
+            seen.add(pk)
+            ordered.append(pk)
+    for pk, fid in state.assignments.items():
+        if fid == folder_id and pk not in seen:
+            seen.add(pk)
+            ordered.append(pk)
+    return ordered
+
+
+def reorder_folder_posts(
+    folder_id: str,
+    post_ids: list[str],
+    settings: Settings,
+    store_factory: Callable[[Settings], UpstashFolderStore] | None = None,
+) -> FoldersState:
+    """Persist a custom post order (index 0=A..25=Z) for a folder."""
+    store = _make_folder_store(settings, store_factory=store_factory)
+    with _FOLDERS_LOCK:
+        state = _load_state_unlocked(settings, store)
+        if not any(f.id == folder_id for f in state.folders):
+            raise FolderNotFoundError("Folder not found")
+
+        assigned_set = {pk for pk, fid in state.assignments.items() if fid == folder_id}
+        ordered: list[str] = []
+        seen: set[str] = set()
+        for pk in post_ids:
+            if pk in assigned_set and pk not in seen:
+                seen.add(pk)
+                ordered.append(pk)
+        for pk in _ordered_pks_for_folder(state, folder_id):
+            if pk not in seen:
+                seen.add(pk)
+                ordered.append(pk)
+
+        state.folder_orders[folder_id] = ordered
+        return _save_state_unlocked(state, store)
+
+
+def update_alphabet_folders(
+    folder_ids: list[str],
+    settings: Settings,
+    store_factory: Callable[[Settings], UpstashFolderStore] | None = None,
+) -> FoldersState:
+    """Assign up to 15 ordered folder IDs for letter positions 1..15."""
+    store = _make_folder_store(settings, store_factory=store_factory)
+    with _FOLDERS_LOCK:
+        state = _load_state_unlocked(settings, store)
+        valid_ids = {f.id for f in state.folders}
+        for fid in folder_ids:
+            if fid not in valid_ids:
+                raise FolderNotFoundError(f"Folder not found: {fid}")
+        state.alphabet_folder_ids = list(dict.fromkeys(folder_ids))[:15]
+        return _save_state_unlocked(state, store)
+
+
+def normalize_search_word(word: str) -> str:
+    """Strip spaces/non-letters, uppercase, and cap at 15 characters."""
+    return re.sub(r"[^A-Za-z]", "", word or "").upper()[:15]
+
+
+def resolve_word_post_ids(
+    word: str,
+    settings: Settings,
+    store_factory: Callable[[Settings], UpstashFolderStore] | None = None,
+) -> tuple[str, list[str]]:
+    """Map each letter of the normalized word to the corresponding post PK in folder i."""
+    normalized = normalize_search_word(word)
+    if not normalized:
+        return "", []
+
+    store = _make_folder_store(settings, store_factory=store_factory)
+    with _FOLDERS_LOCK:
+        state = _load_state_unlocked(settings, store)
+        post_ids: list[str] = []
+        seen: set[str] = set()
+        for idx, ch in enumerate(normalized):
+            if idx >= len(state.alphabet_folder_ids):
+                break
+            fid = state.alphabet_folder_ids[idx]
+            ordered = _ordered_pks_for_folder(state, fid)
+            letter_idx = ord(ch) - ord("A")
+            if 0 <= letter_idx < len(ordered):
+                pk = ordered[letter_idx]
+                if pk not in seen:
+                    seen.add(pk)
+                    post_ids.append(pk)
+        return normalized, post_ids
 
 
 def sync_folder_archive_status(

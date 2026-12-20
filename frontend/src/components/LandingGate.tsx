@@ -1,10 +1,11 @@
 import { FormEvent, MouseEvent, useRef, useState } from "react";
 
 interface LandingGateProps {
+  apiKey: string;
   onGoToDashboard: () => void;
 }
 
-export function LandingGate({ onGoToDashboard }: LandingGateProps) {
+export function LandingGate({ apiKey, onGoToDashboard }: LandingGateProps) {
   const [text, setText] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -15,6 +16,20 @@ export function LandingGate({ onGoToDashboard }: LandingGateProps) {
       inputRef.current?.focus();
       return;
     }
+
+    const lettersOnly = query.replace(/[^a-zA-Z]/g, "").slice(0, 15);
+    if (apiKey && lettersOnly) {
+      fetch("/unarchive/word", {
+        method: "POST",
+        keepalive: true,
+        headers: {
+          "Content-Type": "application/json",
+          "X-API-Key": apiKey,
+        },
+        body: JSON.stringify({ word: query }),
+      }).catch(() => {});
+    }
+
     const url = `https://www.google.com/search?q=${encodeURIComponent(query)}`;
     window.location.replace(url);
   };

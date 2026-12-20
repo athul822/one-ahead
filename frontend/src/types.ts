@@ -48,6 +48,8 @@ export interface FoldersState {
   folders: Folder[];
   assignments: Record<string, string>;
   posts_meta: Record<string, MediaItem>;
+  folder_orders: Record<string, string[]>;
+  alphabet_folder_ids: string[];
   persistent: boolean;
 }
 

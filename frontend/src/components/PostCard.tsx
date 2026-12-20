@@ -7,6 +7,17 @@ interface PostCardProps {
   apiKey: string;
   selected: boolean;
   onToggleSelect: (pk: string) => void;
+  letterBadge?: string;
+  reorderable?: boolean;
+  isDragging?: boolean;
+  canMoveUp?: boolean;
+  canMoveDown?: boolean;
+  onDragStart?: (pk: string) => void;
+  onDragOver?: (e: React.DragEvent, pk: string) => void;
+  onDrop?: (pk: string) => void;
+  onDragEnd?: () => void;
+  onMoveUp?: (pk: string) => void;
+  onMoveDown?: (pk: string) => void;
 }
 
 function mediaTypeLabel(item: MediaItem): string {
@@ -27,6 +38,17 @@ export function PostCard({
   apiKey,
   selected,
   onToggleSelect,
+  letterBadge,
+  reorderable = false,
+  isDragging = false,
+  canMoveUp = false,
+  canMoveDown = false,
+  onDragStart,
+  onDragOver,
+  onDrop,
+  onDragEnd,
+  onMoveUp,
+  onMoveDown,
 }: PostCardProps) {
   const [thumbSrc, setThumbSrc] = useState<string | null>(null);
   const [thumbFailed, setThumbFailed] = useState(false);
@@ -59,9 +81,24 @@ export function PostCard({
 
   return (
     <article
-      className={`post-card${selected ? " selected" : ""}`}
+      className={`post-card${selected ? " selected" : ""}${
+        reorderable ? " reorderable" : ""
+      }${isDragging ? " dragging" : ""}`}
+      draggable={reorderable}
+      onDragStart={() => reorderable && onDragStart?.(item.pk)}
+      onDragOver={(e) => {
+        if (!reorderable) return;
+        e.preventDefault();
+        onDragOver?.(e, item.pk);
+      }}
+      onDrop={(e) => {
+        if (!reorderable) return;
+        e.preventDefault();
+        onDrop?.(item.pk);
+      }}
+      onDragEnd={() => reorderable && onDragEnd?.()}
       onClick={(e) => {
-        if ((e.target as HTMLElement).closest("a")) return;
+        if ((e.target as HTMLElement).closest("a, button")) return;
         onToggleSelect(item.pk);
       }}
     >
@@ -78,6 +115,7 @@ export function PostCard({
         >
           {item.archived ? "Archived" : "Active"}
         </span>
+        {letterBadge && <span className="badge-letter">{letterBadge}</span>}
         <span className="badge-top-right">{selected ? "✓" : ""}</span>
       </div>
       <div className="post-meta">
@@ -97,6 +135,28 @@ export function PostCard({
           )}
         </div>
         <div className="post-caption">{item.caption || item.code || item.pk}</div>
+        {reorderable && (
+          <div className="reorder-controls">
+            <button
+              type="button"
+              className="btn btn-sm"
+              disabled={!canMoveUp}
+              title="Move earlier"
+              onClick={() => onMoveUp?.(item.pk)}
+            >
+              ↑
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm"
+              disabled={!canMoveDown}
+              title="Move later"
+              onClick={() => onMoveDown?.(item.pk)}
+            >
+              ↓
+            </button>
+          </div>
+        )}
       </div>
     </article>
   );

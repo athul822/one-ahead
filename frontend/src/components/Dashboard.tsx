@@ -6,6 +6,7 @@ interface DashboardProps {
   apiKey: string;
   folders: Folder[];
   assignments: Record<string, string>;
+  alphabetFolderIds: string[];
   openFolderId: string | null;
   filter: FilterTab;
   allPostsCount: { active: number; archived: number };
@@ -21,6 +22,8 @@ interface DashboardProps {
   onNewFolder: () => void;
   onRenameFolder: () => void;
   onDeleteFolder: () => void;
+  onOpenAlphabetSettings: () => void;
+  onReorderFolder: (folderId: string, orderedPks: string[]) => void;
   onRefresh: () => void;
   onOpenSession: () => void;
   onLock: () => void;
@@ -36,6 +39,7 @@ export function Dashboard({
   apiKey,
   folders,
   assignments,
+  alphabetFolderIds,
   openFolderId,
   filter,
   allPostsCount,
@@ -51,6 +55,8 @@ export function Dashboard({
   onNewFolder,
   onRenameFolder,
   onDeleteFolder,
+  onOpenAlphabetSettings,
+  onReorderFolder,
   onRefresh,
   onOpenSession,
   onLock,
@@ -64,6 +70,7 @@ export function Dashboard({
   const [manualOpen, setManualOpen] = useState(false);
   const [manualInput, setManualInput] = useState("");
   const [moveTarget, setMoveTarget] = useState<string>("");
+  const [draggingPk, setDraggingPk] = useState<string | null>(null);
 
   const currentFolder = openFolderId
     ? folders.find((f) => f.id === openFolderId) ?? null
@@ -109,6 +116,36 @@ export function Dashboard({
   const selectedIds = Array.from(selected);
   const atRoot = !openFolderId;
   const renderedFolderCount = atRoot ? folders.length : 0;
+  const canReorder = Boolean(openFolderId) && filter === "all" && !busy;
+
+  const formatLetterBadge = (index: number): string => {
+    if (index < 26) {
+      return `${index + 1} · ${String.fromCharCode(65 + index)}`;
+    }
+    return `#${index + 1}`;
+  };
+
+  const handleReorderMove = (fromIndex: number, toIndex: number) => {
+    if (!openFolderId || fromIndex === toIndex) return;
+    if (toIndex < 0 || toIndex >= visiblePosts.length) return;
+    const ids = visiblePosts.map((p) => p.pk);
+    const [moved] = ids.splice(fromIndex, 1);
+    ids.splice(toIndex, 0, moved);
+    onReorderFolder(openFolderId, ids);
+  };
+
+  const handleDropOnPost = (targetPk: string) => {
+    if (!canReorder || !draggingPk || draggingPk === targetPk) {
+      setDraggingPk(null);
+      return;
+    }
+    const fromIdx = visiblePosts.findIndex((p) => p.pk === draggingPk);
+    const toIdx = visiblePosts.findIndex((p) => p.pk === targetPk);
+    setDraggingPk(null);
+    if (fromIdx !== -1 && toIdx !== -1) {
+      handleReorderMove(fromIdx, toIdx);
+    }
+  };
 
   return (
     <>
@@ -129,6 +166,14 @@ export function Dashboard({
               onClick={onNewFolder}
             >
               + New Folder
+            </button>
+            <button
+              id="btn-alphabet-settings"
+              className="btn"
+              type="button"
+              onClick={onOpenAlphabetSettings}
+            >
+              Alphabet Settings
             </button>
             <button
               id="btn-refresh"
@@ -309,6 +354,7 @@ export function Dashboard({
           {atRoot &&
             folders.map((folder) => {
               const count = folderItemCount(folder.id);
+              const slotIdx = alphabetFolderIds.indexOf(folder.id);
               return (
                 <article
                   key={folder.id}
@@ -318,6 +364,11 @@ export function Dashboard({
                   <div className="folder-cover">
                     <div className="folder-icon">📁</div>
                     <div className="folder-title">{folder.name}</div>
+                    {slotIdx !== -1 && (
+                      <span className="folder-slot-pill">
+                        Letter {slotIdx + 1}
+                      </span>
+                    )}
                   </div>
                   <div className="folder-sub">
                     <span>
@@ -329,13 +380,23 @@ export function Dashboard({
               );
             })}
 
-          {visiblePosts.map((item) => (
+          {visiblePosts.map((item, idx) => (
             <PostCard
               key={item.pk}
               item={item}
               apiKey={apiKey}
               selected={selected.has(item.pk)}
               onToggleSelect={onToggleSelect}
+              letterBadge={canReorder ? formatLetterBadge(idx) : undefined}
+              reorderable={canReorder}
+              isDragging={draggingPk === item.pk}
+              canMoveUp={canReorder && idx > 0}
+              canMoveDown={canReorder && idx < visiblePosts.length - 1}
+              onDragStart={(pk) => setDraggingPk(pk)}
+              onDrop={handleDropOnPost}
+              onDragEnd={() => setDraggingPk(null)}
+              onMoveUp={() => handleReorderMove(idx, idx - 1)}
+              onMoveDown={() => handleReorderMove(idx, idx + 1)}
             />
           ))}
         </div>

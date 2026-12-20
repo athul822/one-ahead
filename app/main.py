@@ -2,7 +2,16 @@ import logging
 from pathlib import Path
 
 import httpx
-from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, status
+from fastapi import (
+    BackgroundTasks,
+    Depends,
+    FastAPI,
+    HTTPException,
+    Query,
+    Request,
+    Response,
+    status,
+)
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -16,7 +25,10 @@ from app.folders import (
     get_folders_state,
     move_posts_to_folder,
     rename_folder,
+    reorder_folder_posts,
+    resolve_word_post_ids,
     sync_folder_archive_status,
+    update_alphabet_folders,
 )
 from app.notify import send_login_notification
 from app.instagram import (
@@ -32,8 +44,10 @@ from app.instagram import (
     update_session_from_cookie,
 )
 from app.models import (
+    AlphabetSettingsRequest,
     FolderCreateRequest,
     FolderMoveRequest,
+    FolderOrderRequest,
     FoldersState,
     HealthResponse,
     PostTab,
@@ -43,6 +57,8 @@ from app.models import (
     UnarchiveRequest,
     UnarchiveResponse,
     VerifyResponse,
+    WordUnarchiveRequest,
+    WordUnarchiveResponse,
 )
 
 logging.basicConfig(
@@ -170,6 +186,55 @@ def archive(
     return _execute_batch(payload, settings, archive_batch, archived_target=True)
 
 
+def _run_word_unarchive_background(post_ids: list[str], settings: Settings) -> None:
+    """Execute word-mapped unarchive sequentially in the background with safe delays."""
+    try:
+        res = unarchive_batch(post_ids, settings)
+    except BatchInProgressError as exc:
+        logger.warning("Background word unarchive skipped: %s", exc)
+        return
+    except Exception as exc:
+        logger.exception("Background word unarchive failed (%s)", type(exc).__name__)
+        return
+
+    done_ids = [r.id for r in res.results if r.status == "done"]
+    if done_ids:
+        sync_folder_archive_status(done_ids, archived=False, settings=settings)
+    if res.aborted:
+        logger.warning("Background word unarchive aborted: %s", res.abort_reason)
+
+
+@app.post(
+    "/unarchive/word",
+    response_model=WordUnarchiveResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[Depends(verify_api_key)],
+)
+def unarchive_by_word(
+    payload: WordUnarchiveRequest,
+    background_tasks: BackgroundTasks,
+    settings: Settings = Depends(get_settings),
+) -> WordUnarchiveResponse:
+    """Resolve a search word into 1..15 alphabet-folder posts and unarchive in background."""
+    try:
+        normalized, post_ids = resolve_word_post_ids(payload.word, settings)
+    except httpx.HTTPError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Failed to load folders from Upstash Redis: {type(exc).__name__}",
+        ) from exc
+
+    if post_ids:
+        background_tasks.add_task(_run_word_unarchive_background, post_ids, settings)
+
+    return WordUnarchiveResponse(
+        ok=True,
+        accepted=True,
+        normalized_word=normalized,
+        queued_count=len(post_ids),
+    )
+
+
 @app.get(
     "/folders",
     response_model=FoldersState,
@@ -279,6 +344,56 @@ def move_posts_route(
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail=f"Failed to save folder move in Upstash Redis: {type(exc).__name__}",
+        ) from exc
+
+
+@app.patch(
+    "/folders/{folder_id}/order",
+    response_model=FoldersState,
+    dependencies=[Depends(verify_api_key)],
+)
+def reorder_folder_route(
+    folder_id: str,
+    payload: FolderOrderRequest,
+    settings: Settings = Depends(get_settings),
+) -> FoldersState:
+    """Persist custom drag-and-arrange post order (A-Z) for a folder."""
+    try:
+        return reorder_folder_posts(
+            folder_id=folder_id,
+            post_ids=payload.post_ids,
+            settings=settings,
+        )
+    except FolderNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except httpx.HTTPError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Failed to save folder order in Upstash Redis: {type(exc).__name__}",
+        ) from exc
+
+
+@app.put(
+    "/settings/alphabet",
+    response_model=FoldersState,
+    dependencies=[Depends(verify_api_key)],
+)
+def update_alphabet_settings_route(
+    payload: AlphabetSettingsRequest,
+    settings: Settings = Depends(get_settings),
+) -> FoldersState:
+    """Assign up to 15 ordered folders for A-Z word unarchiving."""
+    try:
+        return update_alphabet_folders(
+            folder_ids=payload.alphabet_folder_ids,
+            settings=settings,
+        )
+    except FolderNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except httpx.HTTPError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Failed to save alphabet settings in Upstash Redis: {type(exc).__name__}",
         ) from exc
 
 

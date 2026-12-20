@@ -17,6 +17,7 @@ export default defineConfig({
       "/unarchive": backendTarget,
       "/archive": backendTarget,
       "/folders": backendTarget,
+      "/settings": backendTarget,
       "/session": backendTarget,
       "/media-thumb": backendTarget,
     },
