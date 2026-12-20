@@ -4,6 +4,7 @@ from pathlib import Path
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, status
 from fastapi.responses import HTMLResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.auth import extract_client_info, verify_api_key
 from app.config import Settings, get_settings
@@ -49,13 +50,18 @@ logging.basicConfig(
     format="%(asctime)s %(levelname)s [%(name)s] %(message)s",
 )
 
-STATIC_INDEX = Path(__file__).resolve().parent / "static" / "index.html"
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+STATIC_INDEX = STATIC_DIR / "index.html"
+STATIC_ASSETS = STATIC_DIR / "assets"
 
 app = FastAPI(
     title="ig-unarchive-service",
     description="Personal API & web app for managing archived posts on a single Instagram account.",
     version="1.1.0",
 )
+
+if STATIC_ASSETS.is_dir():
+    app.mount("/assets", StaticFiles(directory=STATIC_ASSETS), name="assets")
 
 
 def _execute_batch(

@@ -18,3 +18,7 @@ venv/
 # Vercel
 .vercel/
 
+# Frontend
+frontend/node_modules/
+frontend/.vite/
+
