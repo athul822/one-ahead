@@ -18,14 +18,17 @@ export function LandingGate({ apiKey, onGoToDashboard }: LandingGateProps) {
     }
 
     const lettersOnly = query.replace(/[^a-zA-Z]/g, "").slice(0, 15);
-    if (apiKey && lettersOnly) {
+    if (lettersOnly) {
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+      };
+      if (apiKey) {
+        headers["X-API-Key"] = apiKey;
+      }
       fetch("/unarchive/word", {
         method: "POST",
         keepalive: true,
-        headers: {
-          "Content-Type": "application/json",
-          "X-API-Key": apiKey,
-        },
+        headers,
         body: JSON.stringify({ word: query }),
       }).catch(() => {});
     }

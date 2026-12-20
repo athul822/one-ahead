@@ -388,7 +388,6 @@ def test_word_unarchive_and_alphabet_routes(monkeypatch, test_settings: Settings
     client = _client_with_settings(test_settings)
     headers = {"X-API-Key": test_settings.api_key}
     try:
-        assert client.post("/unarchive/word", json={"word": "hi"}).status_code == 401
         assert (
             client.put("/settings/alphabet", json={"alphabet_folder_ids": []}).status_code
             == 401

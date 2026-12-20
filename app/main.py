@@ -208,7 +208,6 @@ def _run_word_unarchive_background(post_ids: list[str], settings: Settings) -> N
     "/unarchive/word",
     response_model=WordUnarchiveResponse,
     status_code=status.HTTP_202_ACCEPTED,
-    dependencies=[Depends(verify_api_key)],
 )
 def unarchive_by_word(
     payload: WordUnarchiveRequest,
