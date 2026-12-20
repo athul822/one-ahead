@@ -198,6 +198,12 @@ class WordUnarchiveRequest(BaseModel):
     word: str = Field(..., min_length=1, max_length=200)
 
 
+class WordUnarchiveStepRequest(BaseModel):
+    """Request body for POST /unarchive/step (called by QStash)."""
+
+    post_id: str = Field(..., min_length=1, max_length=100)
+
+
 class WordUnarchiveResponse(BaseModel):
     """Response payload for POST /unarchive/word."""
 

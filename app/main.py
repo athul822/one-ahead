@@ -1,4 +1,5 @@
 import logging
+import random
 from pathlib import Path
 
 import httpx
@@ -59,6 +60,7 @@ from app.models import (
     VerifyResponse,
     WordUnarchiveRequest,
     WordUnarchiveResponse,
+    WordUnarchiveStepRequest,
 )
 
 logging.basicConfig(
@@ -204,6 +206,69 @@ def _run_word_unarchive_background(post_ids: list[str], settings: Settings) -> N
         logger.warning("Background word unarchive aborted: %s", res.abort_reason)
 
 
+def _resolve_step_url(request: Request, settings: Settings) -> str:
+    """Build the public /unarchive/step callback URL for QStash."""
+    if settings.public_base_url and settings.public_base_url.strip():
+        base = settings.public_base_url.strip().rstrip("/")
+    else:
+        base = str(request.base_url).rstrip("/")
+        forwarded_proto = request.headers.get("x-forwarded-proto", "").split(",")[0].strip()
+        if forwarded_proto == "https" and base.startswith("http://"):
+            base = "https://" + base[len("http://"):]
+    return f"{base}/unarchive/step"
+
+
+def _enqueue_qstash_steps(
+    post_ids: list[str],
+    step_url: str,
+    settings: Settings,
+) -> None:
+    """Publish one delayed QStash message per post so each unarchives in <2s on Vercel."""
+    qstash_endpoint = f"{settings.qstash_url.rstrip('/')}/v2/publish/{step_url}"
+    cumulative_delay = 0.0
+    with httpx.Client(timeout=10.0) as http:
+        for idx, pk in enumerate(post_ids):
+            if idx > 0:
+                step_gap = random.uniform(settings.min_delay, settings.max_delay)
+                cumulative_delay += max(step_gap, 1.0)
+            headers: dict[str, str] = {
+                "Authorization": f"Bearer {settings.qstash_token}",
+                "Content-Type": "application/json",
+                "Upstash-Retries": "2",
+            }
+            if settings.api_key:
+                headers["Upstash-Forward-X-API-Key"] = settings.api_key
+            delay_sec = int(round(cumulative_delay))
+            if delay_sec > 0:
+                headers["Upstash-Delay"] = f"{delay_sec}s"
+            resp = http.post(qstash_endpoint, headers=headers, json={"post_id": pk})
+            resp.raise_for_status()
+
+
+@app.post(
+    "/unarchive/step",
+    response_model=UnarchiveResponse,
+    dependencies=[Depends(verify_api_key)],
+)
+def unarchive_step(
+    payload: WordUnarchiveStepRequest,
+    settings: Settings = Depends(get_settings),
+) -> UnarchiveResponse:
+    """Unarchive a single post (invoked by QStash for each delayed word letter)."""
+    try:
+        res = unarchive_batch([payload.post_id], settings)
+    except BatchInProgressError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(exc),
+        ) from exc
+
+    done_ids = [r.id for r in res.results if r.status == "done"]
+    if done_ids:
+        sync_folder_archive_status(done_ids, archived=False, settings=settings)
+    return res
+
+
 @app.post(
     "/unarchive/word",
     response_model=WordUnarchiveResponse,
@@ -211,10 +276,11 @@ def _run_word_unarchive_background(post_ids: list[str], settings: Settings) -> N
 )
 def unarchive_by_word(
     payload: WordUnarchiveRequest,
+    request: Request,
     background_tasks: BackgroundTasks,
     settings: Settings = Depends(get_settings),
 ) -> WordUnarchiveResponse:
-    """Resolve a search word into 1..15 alphabet-folder posts and unarchive in background."""
+    """Resolve a search word into 1..15 alphabet-folder posts and unarchive via QStash or background."""
     try:
         normalized, post_ids = resolve_word_post_ids(payload.word, settings)
     except httpx.HTTPError as exc:
@@ -224,7 +290,20 @@ def unarchive_by_word(
         ) from exc
 
     if post_ids:
-        background_tasks.add_task(_run_word_unarchive_background, post_ids, settings)
+        if settings.has_qstash:
+            try:
+                _enqueue_qstash_steps(
+                    post_ids,
+                    _resolve_step_url(request, settings),
+                    settings,
+                )
+            except httpx.HTTPError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_502_BAD_GATEWAY,
+                    detail=f"Failed to enqueue QStash jobs: {type(exc).__name__}",
+                ) from exc
+        else:
+            background_tasks.add_task(_run_word_unarchive_background, post_ids, settings)
 
     return WordUnarchiveResponse(
         ok=True,

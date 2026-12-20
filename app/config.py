@@ -28,6 +28,11 @@ class Settings(BaseSettings):
     upstash_session_key: str = Field(
         default="ig_unarchive:session_b64", alias="UPSTASH_SESSION_KEY"
     )
+    qstash_token: str | None = Field(default=None, alias="QSTASH_TOKEN")
+    qstash_url: str = Field(
+        default="https://qstash.upstash.io", alias="QSTASH_URL"
+    )
+    public_base_url: str | None = Field(default=None, alias="PUBLIC_BASE_URL")
     notify_webhook_url: str | None = Field(default=None, alias="NOTIFY_WEBHOOK_URL")
     max_failed_attempts: int = Field(
         default=5, ge=1, le=50, alias="MAX_FAILED_ATTEMPTS"
@@ -50,6 +55,10 @@ class Settings(BaseSettings):
             and self.upstash_redis_rest_token
             and self.upstash_redis_rest_token.strip()
         )
+
+    @property
+    def has_qstash(self) -> bool:
+        return bool(self.qstash_token and self.qstash_token.strip())
 
 
 @lru_cache

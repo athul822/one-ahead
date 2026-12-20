@@ -444,3 +444,94 @@ def test_word_unarchive_and_alphabet_routes(monkeypatch, test_settings: Settings
         assert called_ids == ["1001_42", "2001_42"]
     finally:
         app.dependency_overrides.clear()
+
+
+def test_word_unarchive_with_qstash_and_step_route(monkeypatch, test_settings: Settings):
+    mock_ig = make_mock_client()
+    monkeypatch.setattr("app.instagram.build_client", lambda s, cfg: mock_ig)
+    monkeypatch.setattr("app.instagram.time.sleep", lambda _s: None)
+
+    published: list[dict] = []
+
+    class FakeHttpResponse:
+        def raise_for_status(self):
+            return None
+
+    class FakeHttpClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def post(self, url, headers=None, json=None):
+            published.append({"url": url, "headers": headers or {}, "json": json})
+            return FakeHttpResponse()
+
+    monkeypatch.setattr("app.main.httpx.Client", FakeHttpClient)
+
+    qstash_settings = test_settings.model_copy(
+        update={
+            "qstash_token": "qstash-secret",
+            "qstash_url": "https://qstash.upstash.io",
+            "public_base_url": "https://my-app.vercel.app",
+        }
+    )
+    client = _client_with_settings(qstash_settings)
+    headers = {"X-API-Key": qstash_settings.api_key}
+    try:
+        assert (
+            client.post("/unarchive/step", json={"post_id": "1001"}).status_code == 401
+        )
+
+        f1 = client.post("/folders", headers=headers, json={"name": "S1"}).json()[
+            "folders"
+        ][0]["id"]
+        f2 = client.post("/folders", headers=headers, json={"name": "S2"}).json()[
+            "folders"
+        ][1]["id"]
+        client.post(
+            "/folders/move",
+            headers=headers,
+            json={"folder_id": f1, "post_ids": ["1001"], "posts_meta": []},
+        )
+        client.post(
+            "/folders/move",
+            headers=headers,
+            json={"folder_id": f2, "post_ids": ["2001"], "posts_meta": []},
+        )
+        client.put(
+            "/settings/alphabet",
+            headers=headers,
+            json={"alphabet_folder_ids": [f1, f2]},
+        )
+
+        r_word = client.post("/unarchive/word", json={"word": "aa"})
+        assert r_word.status_code == 202
+        assert r_word.json()["queued_count"] == 2
+        assert len(published) == 2
+        assert published[0]["url"] == (
+            "https://qstash.upstash.io/v2/publish/https://my-app.vercel.app/unarchive/step"
+        )
+        assert published[0]["json"] == {"post_id": "1001"}
+        assert "Upstash-Delay" not in published[0]["headers"]
+        assert published[0]["headers"]["Upstash-Forward-X-API-Key"] == qstash_settings.api_key
+        assert published[1]["json"] == {"post_id": "2001"}
+        assert published[1]["headers"]["Upstash-Delay"].endswith("s")
+        # Not executed directly during /unarchive/word when QStash is active
+        assert mock_ig.media_archive.call_count == 0
+
+        # Now simulate QStash calling /unarchive/step
+        r_step = client.post(
+            "/unarchive/step",
+            headers=headers,
+            json={"post_id": "1001"},
+        )
+        assert r_step.status_code == 200
+        assert r_step.json()["results"][0]["status"] == "done"
+        assert mock_ig.media_archive.call_count == 1
+    finally:
+        app.dependency_overrides.clear()
