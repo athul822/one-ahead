@@ -689,3 +689,15 @@ select {
   font-weight: 600;
   color: var(--muted);
 }
+
+.post-card.drag-over {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent);
+  transform: scale(1.02);
+}
+
+.reorder-select {
+  padding: 4px 8px;
+  font-size: 0.78rem;
+  min-width: 72px;
+}

@@ -71,6 +71,7 @@ export function Dashboard({
   const [manualInput, setManualInput] = useState("");
   const [moveTarget, setMoveTarget] = useState<string>("");
   const [draggingPk, setDraggingPk] = useState<string | null>(null);
+  const [dragOverPk, setDragOverPk] = useState<string | null>(null);
 
   const currentFolder = openFolderId
     ? folders.find((f) => f.id === openFolderId) ?? null
@@ -137,11 +138,13 @@ export function Dashboard({
   const handleDropOnPost = (targetPk: string) => {
     if (!canReorder || !draggingPk || draggingPk === targetPk) {
       setDraggingPk(null);
+      setDragOverPk(null);
       return;
     }
     const fromIdx = visiblePosts.findIndex((p) => p.pk === draggingPk);
     const toIdx = visiblePosts.findIndex((p) => p.pk === targetPk);
     setDraggingPk(null);
+    setDragOverPk(null);
     if (fromIdx !== -1 && toIdx !== -1) {
       handleReorderMove(fromIdx, toIdx);
     }
@@ -388,15 +391,26 @@ export function Dashboard({
               selected={selected.has(item.pk)}
               onToggleSelect={onToggleSelect}
               letterBadge={canReorder ? formatLetterBadge(idx) : undefined}
+              positionIndex={idx}
+              totalCount={visiblePosts.length}
               reorderable={canReorder}
               isDragging={draggingPk === item.pk}
+              isDragOver={dragOverPk === item.pk && draggingPk !== item.pk}
               canMoveUp={canReorder && idx > 0}
               canMoveDown={canReorder && idx < visiblePosts.length - 1}
-              onDragStart={(pk) => setDraggingPk(pk)}
+              onDragStart={(pk) => {
+                setDraggingPk(pk);
+                setDragOverPk(null);
+              }}
+              onDragEnter={(pk) => setDragOverPk(pk)}
               onDrop={handleDropOnPost}
-              onDragEnd={() => setDraggingPk(null)}
+              onDragEnd={() => {
+                setDraggingPk(null);
+                setDragOverPk(null);
+              }}
               onMoveUp={() => handleReorderMove(idx, idx - 1)}
               onMoveDown={() => handleReorderMove(idx, idx + 1)}
+              onMoveToIndex={(_pk, toIdx) => handleReorderMove(idx, toIdx)}
             />
           ))}
         </div>

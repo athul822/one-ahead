@@ -8,16 +8,21 @@ interface PostCardProps {
   selected: boolean;
   onToggleSelect: (pk: string) => void;
   letterBadge?: string;
+  positionIndex?: number;
+  totalCount?: number;
   reorderable?: boolean;
   isDragging?: boolean;
+  isDragOver?: boolean;
   canMoveUp?: boolean;
   canMoveDown?: boolean;
   onDragStart?: (pk: string) => void;
+  onDragEnter?: (pk: string) => void;
   onDragOver?: (e: React.DragEvent, pk: string) => void;
   onDrop?: (pk: string) => void;
   onDragEnd?: () => void;
   onMoveUp?: (pk: string) => void;
   onMoveDown?: (pk: string) => void;
+  onMoveToIndex?: (pk: string, toIndex: number) => void;
 }
 
 function mediaTypeLabel(item: MediaItem): string {
@@ -39,16 +44,21 @@ export function PostCard({
   selected,
   onToggleSelect,
   letterBadge,
+  positionIndex = 0,
+  totalCount = 0,
   reorderable = false,
   isDragging = false,
+  isDragOver = false,
   canMoveUp = false,
   canMoveDown = false,
   onDragStart,
+  onDragEnter,
   onDragOver,
   onDrop,
   onDragEnd,
   onMoveUp,
   onMoveDown,
+  onMoveToIndex,
 }: PostCardProps) {
   const [thumbSrc, setThumbSrc] = useState<string | null>(null);
   const [thumbFailed, setThumbFailed] = useState(false);
@@ -83,12 +93,23 @@ export function PostCard({
     <article
       className={`post-card${selected ? " selected" : ""}${
         reorderable ? " reorderable" : ""
-      }${isDragging ? " dragging" : ""}`}
+      }${isDragging ? " dragging" : ""}${isDragOver ? " drag-over" : ""}`}
       draggable={reorderable}
-      onDragStart={() => reorderable && onDragStart?.(item.pk)}
+      onDragStart={(e) => {
+        if (!reorderable) return;
+        e.dataTransfer.effectAllowed = "move";
+        e.dataTransfer.setData("text/plain", item.pk);
+        onDragStart?.(item.pk);
+      }}
+      onDragEnter={(e) => {
+        if (!reorderable) return;
+        e.preventDefault();
+        onDragEnter?.(item.pk);
+      }}
       onDragOver={(e) => {
         if (!reorderable) return;
         e.preventDefault();
+        e.dataTransfer.dropEffect = "move";
         onDragOver?.(e, item.pk);
       }}
       onDrop={(e) => {
@@ -98,13 +119,13 @@ export function PostCard({
       }}
       onDragEnd={() => reorderable && onDragEnd?.()}
       onClick={(e) => {
-        if ((e.target as HTMLElement).closest("a, button")) return;
+        if ((e.target as HTMLElement).closest("a, button, select")) return;
         onToggleSelect(item.pk);
       }}
     >
       <div className="thumb-wrap">
         {thumbSrc ? (
-          <img src={thumbSrc} alt={item.code || item.pk} />
+          <img src={thumbSrc} alt={item.code || item.pk} draggable={false} />
         ) : (
           <div className="thumb-placeholder">{placeholderText}</div>
         )}
@@ -129,6 +150,7 @@ export function PostCard({
               target="_blank"
               rel="noopener noreferrer"
               className="post-link"
+              draggable={false}
             >
               Open
             </a>
@@ -137,6 +159,24 @@ export function PostCard({
         <div className="post-caption">{item.caption || item.code || item.pk}</div>
         {reorderable && (
           <div className="reorder-controls">
+            {totalCount > 1 && (
+              <select
+                className="select-field reorder-select"
+                aria-label="Position"
+                value={positionIndex}
+                onChange={(e) =>
+                  onMoveToIndex?.(item.pk, Number(e.target.value))
+                }
+              >
+                {Array.from({ length: totalCount }, (_, i) => (
+                  <option key={i} value={i}>
+                    {i < 26
+                      ? `${i + 1} · ${String.fromCharCode(65 + i)}`
+                      : `#${i + 1}`}
+                  </option>
+                ))}
+              </select>
+            )}
             <button
               type="button"
               className="btn btn-sm"
